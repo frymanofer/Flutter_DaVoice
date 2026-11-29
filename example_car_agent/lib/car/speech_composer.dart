@@ -77,10 +77,24 @@ const _friendlyOpeners = {
 
 /// What the car says while a request takes a moment (Otto's "Entendido.").
 const _acks = {
-  'en': ['Got it.', 'On it.', 'One moment.'],
-  'pt': ['Entendido, só um instante, por favor.', 'Só um instante, já vou fazer isso.', 'Pode deixar, só um instante, por favor.'],
+  'en': ['Checking this, a moment please.', 'Let me check, one moment.', 'One moment, please.'],
+  'pt': ['Estou verificando, só um instante, por favor.', 'Um momento, por favor, estou verificando.', 'Estou conferindo, só um momento, por favor.'],
 };
 int _ackVariant = 0;
+
+/// The model's own clarifying question, said clearly (2026-11-28 tester, I159; same as the RN app's spokenModelQuestion): for "Set the fan
+/// speed" / "Change the volume" without a value the model asks "How many levels?". Speech only: the history keeps the model's text, so the
+/// answer ("Five", "Level 5", "Two levels up") is handled as before. Null: say it as it is.
+String? spokenModelQuestion(String sentence, String userText, String language) {
+  if (language != 'en' || !RegExp(r'^\s*how\s+many\s+levels\s*\??\s*$', caseSensitive: false).hasMatch(sentence)) return null;
+  if (RegExp(r'\b(fan|fans|blower|ventilation|air\s*flow|airflow|air)\b', caseSensitive: false).hasMatch(userText)) {
+    return 'What fan level would you like, from 1 to 7?';
+  }
+  if (RegExp(r'\b(volume|sound|music|radio|audio|louder|quieter|loud|quiet)\b', caseSensitive: false).hasMatch(userText)) {
+    return 'What volume would you like, from 0 to 30?';
+  }
+  return 'What level would you like?';
+}
 
 /// A short acknowledgement for a request that takes a moment, or null (Basic languages keep their own flow).
 String? carAck(String language) {
@@ -270,7 +284,7 @@ List<String> _sentencesOf(String text) {
 }
 
 /// One action that ran, said with ONE friendly phrase (2026-11-25: opener + sentence + closing line made every reply long): every other
-/// time its closing line when it has one, else a warm opener (none when the car already said "Got it.").
+/// time its closing line when it has one, else a warm opener (none when the car already said "Checking this, a moment please.").
 String _friendlyOne(CarTurnAction a, String lang, bool acked, [bool driving = false]) {
   final v = _variant++;
   final tail = v % 2 == 0 ? _friendlyTail(a, lang, driving) : null;

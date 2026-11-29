@@ -15,6 +15,8 @@ import 'speech_composer.dart';
 // what the agent was given this turn (main.dart): the handlers check copied titles against it
 String _lastUserText = '';
 void noteCarUserText(String text) => _lastUserText = text;
+/// The text the agent was given this turn (the speech rewriter words the model's questions by it).
+String carUserText() => _lastUserText;
 
 // The DaVoice Car tools for the agent (port of the RN example's src/car/carTools.ts): definitions from assets/car/*.json (the same
 // files as the RN example), handlers that change the simulated car. Each call is recorded for the car card. The app says what it did

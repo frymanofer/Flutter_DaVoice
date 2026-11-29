@@ -138,7 +138,9 @@ class LocalLlmService {
         'safety': {
           'neverAct': true,
           'seatAsk': true,
+          'levelAsk': true, // 2026-11-28 (I160): a level named but none said -> asks
           'messages': {
+            'whichLevel': basicMessage(language, 'whichLevel') ?? (pt ? 'Em qual nível você quer: baixo, médio ou alto?' : 'What level would you like: low, medium or high?'),
             'whichSeat': basicMessage(language, 'whichSeat') ?? (pt ? 'Qual banco: o seu, o do carona ou os dois?' : "Which seat: yours, the passenger's, or both?"),
             'unsupported': localLlmNotInDemoMessage[language] ?? basicMessage(language, 'notInDemo') ?? localLlmNotInDemoMessage['en'],
           },

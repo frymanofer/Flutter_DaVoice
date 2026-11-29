@@ -103,10 +103,22 @@ void main() {
   });
   test('acknowledgement while a request takes a moment: rotates, tuned languages only', () {
     resetSpeechVariant();
-    expect([carAck('en'), carAck('en'), carAck('pt-BR')], ['Got it.', 'On it.', 'Pode deixar, só um instante, por favor.']);
+    expect([carAck('en'), carAck('en'), carAck('pt-BR')], ['Checking this, a moment please.', 'Let me check, one moment.', 'Estou conferindo, só um momento, por favor.']);
     expect(carAck('de'), isNull);
   });
 
+  // The model's "How many levels?" said as the real question (2026-11-28, I159): the RN app's fixture, kept identical.
+  test("the model's clarifying question as spoken: every case of the shared fixture", () {
+    final rn = File('../../ReactNative_DaVoice/example_car_agent/__tests__/fixtures/model_questions.json');
+    if (rn.existsSync()) expect(File('test/fixtures/model_questions.json').readAsStringSync(), rn.readAsStringSync());
+    final cases = (jsonDecode(File('test/fixtures/model_questions.json').readAsStringSync()) as List).cast<Map>();
+    final diffs = [
+      for (final c in cases)
+        if (spokenModelQuestion(c['sentence'] as String, c['user'] as String, c['language'] as String) != c['spoken'])
+          '${c['sentence']} / ${c['user']} -> ${spokenModelQuestion(c['sentence'] as String, c['user'] as String, c['language'] as String)}',
+    ];
+    expect(diffs, isEmpty);
+  });
   // The spoken wording (2026-11-21 reply review): the same cases as the RN example (test/fixtures/spoken_say.json, kept identical).
   test('how a tool sentence is said: every case of the shared fixture', () {
     final rn = File('../../ReactNative_DaVoice/example_car_agent/__tests__/fixtures/spoken_say.json');

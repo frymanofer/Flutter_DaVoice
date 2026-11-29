@@ -196,7 +196,7 @@ enum _SVStatusPhase { onboarding, verifying }
 
 enum _SVStepResult { progress, done }
 
-/// How long a car request may take before the car says "Got it." (Otto's "Entendido."; as the RN example).
+/// How long a car request may take before the car says "Checking this, a moment please." (Otto's "Entendido."; as the RN example).
 const _carAckAfterMs = 1200;
 
 class _SVHeldScore {
@@ -1588,7 +1588,10 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
             : currentLocalDemo == 'car' && isBareDone(raw)
             ? (didNotCatch[currentAppLanguage] ?? basicMessage(currentAppLanguage, 'didNotCatch') ?? didNotCatch['en']!)
             // Basic language: a sentence the model said in Portuguese becomes "say it again?" in the user's language
-            : (currentLocalDemo == 'car' ? basicReplyFix(raw, currentAppLanguage) : null) ?? raw;
+            : (currentLocalDemo == 'car' ? basicReplyFix(raw, currentAppLanguage) : null) ??
+                // the model's "How many levels?" said as the real question (speech only; the history keeps the model's text)
+                (currentLocalDemo == 'car' ? spokenModelQuestion(raw, carUserText(), currentAppLanguage) : null) ??
+                raw;
         // Straight to the speech queue: it prepares the next sentences while
         // this one plays. `spoken` completes when everything queued is spoken.
         _spokenThisTurn += ' $sentence';
@@ -1619,7 +1622,7 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
         if (agentText != userText) _log('[AIChat][CAR] "$userText" -> agent: "$agentText"');
         noteCarUserText(agentText);
         beginCarTurn();
-        // Like VW's Otto ("Entendido."): a request that takes a moment gets a short "Got it." so the driver is not left in silence.
+        // Like VW's Otto ("Entendido."): a request that takes a moment gets a short "Checking this, a moment please." so the driver is not left in silence.
         // Nothing is said when anything else was said first (a reply, a filler) or the request ended (ignored speech ends at once).
         var spoke = false;
         ackTimer = Timer(const Duration(milliseconds: _carAckAfterMs), () {
@@ -1699,7 +1702,7 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
       reply = reply.trim();
       // a question in the reply ("Which window should I open?"): the next short answer goes with this request (car/follow_up.dart)
       noteCarReply(sentText, reply, currentAppLanguage);
-      // what the driver heard (without the "Got it." while waiting) is what "Say that again" repeats (car/follow_up.dart)
+      // what the driver heard (without the "Checking this, a moment please." while waiting) is what "Say that again" repeats (car/follow_up.dart)
       final heard = ackSaid.isNotEmpty && shown.startsWith(ackSaid) ? shown.substring(ackSaid.length).trim() : shown.trim();
       noteCarSpoken(heard.isNotEmpty ? heard : reply);
       _log('[AIChat][LOCAL_LLM] "$userText"${webSource == null ? '' : ' (searched $webSource)'} -> $reply');
