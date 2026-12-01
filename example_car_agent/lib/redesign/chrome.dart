@@ -401,9 +401,10 @@ class PrimaryButton extends StatelessWidget {
       label: label,
       child: GestureDetector(
         onTap: onPressed,
+        // grows with its text (large font sizes, a long label) instead of clipping it: height is the minimum
         child: Container(
-          height: height,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          constraints: BoxConstraints(minHeight: height),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             gradient: disabled ? null : kPrimaryGradient,
@@ -420,7 +421,8 @@ class PrimaryButton extends StatelessWidget {
               Flexible(
                 child: Text(
                   label,
-                  maxLines: 1,
+                  maxLines: 2,
+                  textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: disabled
                       ? inter(15, FontWeight.w600, C.text2)
@@ -456,10 +458,11 @@ class SecondaryButton extends StatelessWidget {
       onTap: onPressed,
       child: Opacity(
         opacity: onPressed == null ? 0.5 : 1,
+        // grows with its text instead of clipping it, as PrimaryButton
         child: Container(
-          height: height,
+          constraints: BoxConstraints(minHeight: height),
           alignment: Alignment.center,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             color: C.carbon,
@@ -468,7 +471,8 @@ class SecondaryButton extends StatelessWidget {
           ),
           child: Text(
             label,
-            maxLines: 1,
+            maxLines: 2,
+            textAlign: TextAlign.center,
             overflow: TextOverflow.ellipsis,
             style: textStyle ?? inter(16, FontWeight.w700, Colors.white),
           ),

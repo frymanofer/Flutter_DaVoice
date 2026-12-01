@@ -20,6 +20,18 @@ bool isNoiseFragment(String text) {
   return words.length == 2 && words[0] == words[1];
 }
 
+/// Speech recognition hears "Set the temperature to 23 degrees" as "Said the temperature to 23 degrees", and "said" marks reported
+/// speech, so the agent ignored it as background talk. A sentence that STARTS with "said" has no speaker ("he said the..." does) and
+/// is not reported speech: it is read as "Set". English only; a "said" after a subject is left alone. Same rule as the RN example.
+String fixMisheardCommand(String text, String language) {
+  if (!language.toLowerCase().startsWith('en')) return text;
+  return text.replaceAllMapped(
+    RegExp(r'(^|[.!?]\s+)said(?=\s+(the|my|it|its|both|all|a|an|fan|temperature|volume|heat|heater|seat|seats|ac|air)\b)',
+        caseSensitive: false),
+    (m) => '${m[1]}Set',
+  );
+}
+
 /// A very short request (two words or fewer, no number): too little to be a real "can't do that".
 bool isTooShortForDecline(String text) {
   final words = _words(text);

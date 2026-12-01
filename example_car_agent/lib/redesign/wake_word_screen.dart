@@ -68,6 +68,7 @@ class WakeWordScreen extends StatefulWidget {
   final String voice;
   final String language;
   final bool driverOnly;
+  /// Starts the conversation as if the wake word was heard: a button for whoever can't or won't say it (shown only while listening).
   final VoidCallback? onSimulateWakeWord;
   final WakeSession? session;
   @override
@@ -180,28 +181,6 @@ class _WakeWordScreenState extends State<WakeWordScreen>
                               ),
                             ),
                           ),
-                          if (p.session == null && p.onSimulateWakeWord != null)
-                            Align(
-                              alignment: Alignment.centerRight,
-                              child: PopupMenuButton<int>(
-                                tooltip: 'Menu',
-                                icon: const Icon(
-                                  Icons.more_horiz_rounded,
-                                  color: C.text2,
-                                ),
-                                color: C.panel,
-                                onSelected: (_) => p.onSimulateWakeWord!(),
-                                itemBuilder: (_) => [
-                                  PopupMenuItem(
-                                    value: 0,
-                                    child: Text(
-                                      'Skip wake word (test)',
-                                      style: inter(14, FontWeight.w500, C.text),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
                         ],
                       ),
                     ),
@@ -383,6 +362,15 @@ class _WakeWordScreenState extends State<WakeWordScreen>
                         child: SecondaryButton(
                           label: 'Continue',
                           onPressed: p.session!.onContinue,
+                        ),
+                      ),
+                    if (p.session == null &&
+                        p.listening &&
+                        p.onSimulateWakeWord != null)
+                      Expanded(
+                        child: SecondaryButton(
+                          label: 'Start without the wake word',
+                          onPressed: p.onSimulateWakeWord,
                         ),
                       ),
                   ],

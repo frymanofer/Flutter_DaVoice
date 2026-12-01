@@ -1657,8 +1657,12 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
   /// One Local AI Chat turn: streams the on-device reply and speaks each
   /// sentence as soon as it is complete. Errors are spoken as they are.
   Future<void> _answerWithLocalModel(String rawText) async {
-    final userText = _dropWakePhrase(rawText);
+    // "Said the temperature to 23" (speech recognition's "Set"): read as the command it is (flow/fragments.dart)
+    final userText = fixMisheardCommand(_dropWakePhrase(rawText), currentAppLanguage);
     if (userText.isEmpty) return; // only the wake phrase so far: wait for the request
+    // the shown transcript says what the agent gets
+    final shownTranscript = fixMisheardCommand(_lastTranscript, currentAppLanguage);
+    if (shownTranscript != _lastTranscript && mounted) setState(() => _lastTranscript = shownTranscript);
     final epoch = _speechUiEpoch;
     _isAIChatLoading = true;
     _spokenThisTurn = '';
@@ -1858,7 +1862,7 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
   }
 
   Future<void> _answerLikeVoiceAssistant(String transcript) async {
-    final cleaned = transcript.trim();
+    final cleaned = fixMisheardCommand(transcript.trim(), currentAppLanguage);
     if (cleaned.isEmpty ||
         _isAIChatLoading ||
         !_isFullAIChatMode ||
