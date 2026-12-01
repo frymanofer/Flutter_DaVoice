@@ -148,10 +148,10 @@ packages:
     dependency: "direct main"
     description:
       name: flutter_wake_word
-      sha256: "65db8d66567bb922867960fb6b9d03bad205ad7f05f5a758cea33a22da8f0016"
+      sha256: e369ee8b44d725ec0543b51c62500134793fcdb53c9e50ca3a10d21f8fda237c
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.59"
+    version: "0.0.60"
   flutter_web_plugins:
     dependency: transitive
     description: flutter
