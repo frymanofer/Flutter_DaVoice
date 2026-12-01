@@ -68,7 +68,8 @@ class LocalLlmModelStore {
               LocalLlmModelConfig.fromJson(Map<String, dynamic>.from(entry as Map)),
           ],
           localDemos.contains(json['demo']) ? json['demo'] as String : 'car',
-          Map<String, String>.from(json['selectedByDemo'] as Map? ?? const {}),
+          // a new default also replaces each demo's earlier pick (2026-12-01: car g3c -> g12w, as the RN example)
+          newDefault ? const {} : Map<String, String>.from(json['selectedByDemo'] as Map? ?? const {}),
         );
       }
     } catch (_) {

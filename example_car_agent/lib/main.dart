@@ -1434,7 +1434,7 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
         .then((_) async {
           // The car demo's tools in the wording the model was trained with; the calories demo has none (its skill is in its pack).
           final model = await _localLlm.store.selectedModel();
-          final demoTools = currentLocalDemo == 'car' ? carTools(profile: localLlmCarTools, wording: model.toolWording ?? 'v1') : <ToolDefinition>[];
+          final demoTools = currentLocalDemo == 'car' ? carTools(profile: localLlmCarTools, wording: model.toolWording ?? 'v1', extra: model.carToolsExtra) : <ToolDefinition>[];
           await _localLlm.setExternalTools([...demoTools, ..._mcpTools], online: (t) => !carToolNames.contains(t.name));
         })
         .then((_) => _localLlm.warmUp(

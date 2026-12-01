@@ -122,10 +122,10 @@ packages:
     dependency: "direct main"
     description:
       name: flutter_davoice_llm
-      sha256: "085d7a3e209649ed07529ee0465f6c27c485790590c5630a5e4b1e2b15c562e6"
+      sha256: aa7ec9329b2ae8a70e9b7bdcb01095f2ca596c82d159292a9920ee16424d8f89
       url: "https://pub.dev"
     source: hosted
-    version: "0.0.18"
+    version: "0.0.19"
   flutter_driver:
     dependency: transitive
     description: flutter

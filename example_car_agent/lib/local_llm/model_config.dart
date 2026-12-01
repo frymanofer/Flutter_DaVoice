@@ -20,6 +20,9 @@ class LocalLlmModelConfig {
     this.temperature,
     this.relevantMemory = true,
     this.toolWording,
+    this.carToolsExtra = const [],
+    this.featuresTool = false,
+    this.replyReserve,
     this.callGuards,
     this.historyAsRun = false,
     this.guidedToolCalls = false,
@@ -52,6 +55,9 @@ class LocalLlmModelConfig {
       temperature: (json['temperature'] as num?)?.toDouble(),
       relevantMemory: json['relevantMemory'] as bool? ?? true,
       toolWording: json['toolWording'] as String?,
+      carToolsExtra: (json['carToolsExtra'] as List?)?.cast<String>() ?? const [],
+      featuresTool: json['featuresTool'] as bool? ?? false,
+      replyReserve: (json['replyReserve'] as num?)?.toInt(),
       callGuards: json['callGuards'] as String?,
       historyAsRun: json['historyAsRun'] as bool? ?? false,
       guidedToolCalls: json['guidedToolCalls'] as bool? ?? false,
@@ -106,6 +112,18 @@ class LocalLlmModelConfig {
 
   /// Which car tool descriptions the model sees ('v1', 'h2', 'h3'): the wording it was trained / benchmarked with.
   final String? toolWording;
+
+  /// Car tools this model sees on top of the vw_demo profile, in the catalog's order (as the RN example, 2026-11-30: g12w was trained with
+  /// the 24-tool list = vw_demo + set_trunk + set_steering_wheel_heater). Empty = the profile only (g3c's 22).
+  final List<String> carToolsExtra;
+
+  /// Agent configure "featuresTool" (core round 23): the model gets describe_features and answers "what can you do?" itself. Only for a
+  /// model trained with it (g12w); it changes the prompt. Sent every time (shared agent).
+  final bool featuresTool;
+
+  /// Agent configure "replyReserve" (core r23c): tokens kept free for the reply when the history is fitted into the context. null = the
+  /// core's 1536. g12w pt-BR on the S20: 1536 left 4608 of 6144 for the prompt and the history was cut to 2 turns (as the RN example).
+  final int? replyReserve;
 
   /// The core's call guards: 'off', 'shadow' (logged only) or 'correct' (fix / block).
   final String? callGuards;
@@ -166,6 +184,9 @@ class LocalLlmModelConfig {
         if (temperature != null) 'temperature': temperature,
         if (!relevantMemory) 'relevantMemory': false,
         if (toolWording != null) 'toolWording': toolWording,
+        if (carToolsExtra.isNotEmpty) 'carToolsExtra': carToolsExtra,
+        if (featuresTool) 'featuresTool': true,
+        if (replyReserve != null) 'replyReserve': replyReserve,
         if (callGuards != null) 'callGuards': callGuards,
         if (historyAsRun) 'historyAsRun': true,
         if (guidedToolCalls) 'guidedToolCalls': true,
@@ -185,8 +206,10 @@ const localLlmQwen25_1_5b = 'qwen2.5-1.5b-instruct';
 // Automotive Agent (g3c_it3639) for the car demo. Older Automotive entries (ft7c, ft7e, ft7f2, r4b, r8d) were removed (a phone that had one
 // selected falls back to its demo's default, model_store.dart selectedModel).
 const localLlmDavoicePersonal = 'davoice-personal-agent-0.6b';
-// Automotive Agent g3c_it3639: the car demo's default since 2026-11-17 (as the RN example).
+// Automotive Agent g3c_it3639: the car demo's default from 2026-11-17 to 2026-12-01 (kept listed for a rollback).
 const localLlmDavoiceAutomotiveG3c = 'davoice-automotive-agent-0.6b-g3c-it3639';
+// Automotive Agent g12w_it1 (round 23): the car demo's default since 2026-12-01 (as the RN example). Needs flutter_davoice_llm 0.0.19.
+const localLlmDavoiceAutomotiveG12w = 'davoice-automotive-agent-0.6b-g12w-it1';
 // EXPERIMENTAL Automotive Agent candidates (2026-11-11; C3 preferred, A fallback; NOT defaults; files sideloaded for the in-app test).
 const localLlmDavoiceAutomotiveC3Exp = 'davoice-automotive-agent-0.6b-c3-auto3-h3-it300-experimental';
 const localLlmDavoiceAutomotiveAExp = 'davoice-automotive-agent-0.6b-a-auto1-h3-it1050-experimental';
@@ -195,6 +218,15 @@ const _r2 = 'https://pub-27f94b1602c647ab95a601086cf52820.r2.dev/agent-llm';
 const _it900File = 'davoice-agent-qwen3-0.6b-vw-ft7f2-it900-q4_0.gguf';
 const _it900Url = '$_r2/ft7f2_it900-q4_0.gguf';
 const _it900Sha = '2826a24b9391a40c2933370a15deb342d530ddee904687c649a898738bdbcf6b';
+
+/// The command scope's extra car words for the trunk and the steering wheel heater (as the RN example's CAR_TRUNK_DOMAIN_WORDS; core
+/// std::regex, ECMAScript + icase).
+const carTrunkDomainWords = [
+  r'\b(porta[ -]?malas?|portamalas?|bagageiro|frunk|trunk|tailgate|liftgate|tampa (traseira|dianteira|da mala|do porta[ -]?malas?)|mala (do carro|da frente|dianteira|traseira|aberta|fechada))\b',
+  r'\b(abr\w*|fech\w*|fex\w*|destrav\w*|trav\w*|levant\w*|abaix\w*|solt\w*|liber\w*|desc\w*) (a |minha |essa )?(mala|traseira)\b',
+  r'\b(open|close|shut|pop|unlock|lock)( up)? (the |my )?(front )?(boot|hatch)\b',
+  r'\bvolante (quent\w*|aquecid\w*|gelad\w*|fri[oa])\b',
+];
 
 /// Same built-in models as the RN example.
 final builtinLocalLlmModels = [
@@ -259,6 +291,53 @@ final builtinLocalLlmModels = [
         url: '$_r2/prewarm/g3c_it3639_prewarm_pt-BR.kvstate',
         sha256: 'f794a202844afdcb754678ce092da729dbdc66377c5e39c78d81300c683f11a0',
         sizeBytes: 429681893,
+      ),
+    },
+  ),
+  // Automotive Agent g12w_it1 (round 23): the car demo's DEFAULT since 2026-12-01 (as the RN example). g12w_it1 = 0.7 * g10 + 0.3 * g11
+  // (exact LoRA merge). Same settings as g3c plus the 24-tool list, the trunk scope words it was evaluated with, describe_features and a
+  // 768-token reply reserve. Model and pre-warmed states on R2 since 2026-12-01 (sha256 of each download checked).
+  LocalLlmModelConfig(
+    id: localLlmDavoiceAutomotiveG12w,
+    displayName: 'DaVoice Automotive Agent 0.6B (g12w)',
+    filename: 'davoice-automotive-qwen3-0.6b-g12w-it1-q4_0.gguf',
+    url: '$_r2/auto23_g12w_it1-q4_0.gguf',
+    contextSize: 6144,
+    chatTemplate: presetById('qwen3').template,
+    sizeBytes: 381565920,
+    sha256: 'c120a24042d1255f7189e3a1b1e6b2beb72de3e675a22182145e8ad553e4dfea',
+    remoteAssistant: true,
+    usesRouter: false,
+    modelTools: true,
+    temperature: 0,
+    relevantMemory: false,
+    toolWording: 'h3d',
+    carToolsExtra: ['set_trunk', 'set_steering_wheel_heater'],
+    featuresTool: true,
+    callGuards: 'correct',
+    historyAsRun: true,
+    guidedToolCalls: true,
+    promptOrder: 'cache',
+    guardRetry: true,
+    maxOperations: 2,
+    historyTurns: 6,
+    compactToolResults: true,
+    // core r23c: 768 tokens for the reply (a tool call or a short sentence) instead of 1536, so the 6-turn history fits in 6144 (S20 pt-BR)
+    replyReserve: 768,
+    // the scope of every round-20+ evaluation + the trunk / steering wheel words
+    scope: {'enabled': true, 'localMaxWords': 10, 'strictMaxWords': 15, 'hardMaxWords': 22, 'domainWords': carTrunkDomainWords},
+    undo: true,
+    // Pre-warmed states made 2026-11-30 on the S20 by the RN example (core r23b; the prompt is unchanged in the published round-23 core).
+    prebuiltStates: {
+      'en': PrebuiltState(
+        url: '$_r2/prewarm/g12w_it1_prewarm_en.kvstate',
+        sha256: 'db086b7906a7bad2cd91c3fa89033066bac7845aaf23d9e7a03c7c9a37af0969',
+        sizeBytes: 457440261,
+      ),
+      'pt-BR': PrebuiltState(
+        url: '$_r2/prewarm/g12w_it1_prewarm_pt-BR.kvstate',
+        sha256: 'c538d5a768695e3ec503c0aaefeb0f86e63458dbd041070410b49de486746df8',
+        sizeBytes: 460422565,
       ),
     },
   ),
@@ -341,12 +420,13 @@ final builtinLocalLlmModels = [
   ),
 ];
 
-/// The default outside the demos' own defaults (2026-11-12: the Personal Agent; was ft7e, removed). Changing this switches every
-/// install to the new default once (see model_store.dart); the user can pick another model afterwards.
-const localLlmDefaultModelId = localLlmDavoicePersonal;
+/// The default outside the demos' own defaults (2026-12-01: g12w, as the RN example; was the Personal Agent). Changing this switches every
+/// install to the new default once and replaces each demo's earlier pick (see model_store.dart); the user can pick another model afterwards.
+const localLlmDefaultModelId = localLlmDavoiceAutomotiveG12w;
 
-/// Each Local AI Chat demo's model until the user picks another one in that demo (lib/local_llm/demo.dart).
-const localLlmDemoDefaultModel = {'calories': localLlmDavoicePersonal, 'car': localLlmDavoiceAutomotiveG3c};
+/// Each Local AI Chat demo's model until the user picks another one in that demo (lib/local_llm/demo.dart). Car: g12w since 2026-12-01
+/// (rollback = localLlmDavoiceAutomotiveG3c here and in [localLlmDefaultModelId]).
+const localLlmDemoDefaultModel = {'calories': localLlmDavoicePersonal, 'car': localLlmDavoiceAutomotiveG12w};
 
 /// The car tools in the prompt: the VW Brazil demo's profile ('vw_demo') or the whole catalog ('all').
 const localLlmCarTools = 'vw_demo';

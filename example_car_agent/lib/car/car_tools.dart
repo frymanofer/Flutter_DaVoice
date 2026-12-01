@@ -420,7 +420,11 @@ final Map<String, _Outcome Function(_Args)> _handlers = {
       _s.trunk = action;
     }
     car.changed();
-    return _done(_l('$which ${action == 'close' ? 'closed' : 'open'}', '${which == 'frunk' ? 'porta-malas dianteiro' : 'porta-malas'} ${action == 'close' ? 'fechado' : 'aberto'}'));
+    // spoken sentences (as the RN example, 2026-11-30: the trunk is in g12w's tool list); pt tested 5/5 on brv3 (six words or more)
+    final front = which == 'frunk', closing = action == 'close';
+    return _done(_l('$which ${closing ? 'closed' : 'open'}', '${front ? 'porta-malas dianteiro' : 'porta-malas'} ${closing ? 'fechado' : 'aberto'}'), {},
+        _l('I ${closing ? 'closed' : 'opened'} the ${front ? 'front trunk' : 'trunk'}.',
+            front && !closing ? 'Deixei o porta-malas dianteiro aberto para você.' : '${closing ? 'Fechei' : 'Abri'} o porta-malas ${front ? 'dianteiro' : 'do carro'} para você.'));
   },
   'set_charge_port': (a) {
     _s.chargePort = _str(a['action']);
@@ -462,7 +466,8 @@ final Map<String, _Outcome Function(_Args)> _handlers = {
   'set_steering_wheel_heater': (a) {
     _s.wheelHeater = a['on'] != false;
     car.changed();
-    return _done(_l('steering wheel heater ${a['on'] == false ? 'off' : 'on'}', 'volante aquecido ${a['on'] == false ? 'desligado' : 'ligado'}'));
+    return _done(_l('steering wheel heater ${a['on'] == false ? 'off' : 'on'}', 'volante aquecido ${a['on'] == false ? 'desligado' : 'ligado'}'), {},
+        _l('I turned ${a['on'] == false ? 'off' : 'on'} the steering wheel heater.', '${a['on'] == false ? 'Desliguei' : 'Liguei'} o aquecimento do volante para você.'));
   },
   'set_cabin_lights': (a) {
     final on = a['on'] != false;
@@ -758,11 +763,12 @@ Future<void> loadCarToolDefinitions({Future<String> Function(String path)? readF
   loadBasicLanguages(await read('assets/car/basic_languages.json'));
 }
 
-/// The car tools for DavoiceAgent.setTools: the VW Brazil demo's profile (each wording's own) or the whole catalog.
-List<ToolDefinition> carTools({String profile = 'vw_demo', String wording = 'v1'}) {
+/// The car tools for DavoiceAgent.setTools: the VW Brazil demo's profile (each wording's own) or the whole catalog. [extra] = the model's
+/// carToolsExtra, kept in the catalog's order (the order the model was trained with: g12w's 24 = vw_demo + set_trunk + set_steering_wheel_heater).
+List<ToolDefinition> carTools({String profile = 'vw_demo', String wording = 'v1', List<String> extra = const []}) {
   final file = _loaded[wording] ?? _loaded['v1']!;
   final tools = (file['tools'] as List).cast<Map>();
-  final keep = profile == 'all' ? null : ((file['profiles'] as Map)['vw_demo'] as List).cast<String>().toSet();
+  final keep = profile == 'all' ? null : {...((file['profiles'] as Map)['vw_demo'] as List).cast<String>(), ...extra};
   return [
     for (final t in tools)
       if (keep == null || keep.contains(t['name']))

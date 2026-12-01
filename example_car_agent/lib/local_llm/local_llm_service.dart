@@ -97,6 +97,8 @@ class LocalLlmService {
         // web_search + get_time for a model trained to call them.
         'webSearchTool': model.modelTools,
         'timeTool': model.modelTools,
+        // describe_features (core round 23, flutter_davoice_llm 0.0.19) only for a model trained with it; sent every time (shared agent).
+        'featuresTool': model.featuresTool,
         // Saved facts: the pack's 'small' profile; none attached for models that opt out (car commands).
         'memory': {'profile': 'small', if (!model.relevantMemory) 'relevantMax': 0},
         if (model.temperature != null) 'sampling': {'temperature': model.temperature},
@@ -112,6 +114,8 @@ class LocalLlmService {
         // History window + compact tool results (core 2026-11-13, latency; older cores ignore them).
         'historyTurns': model.historyTurns,
         'compactToolResults': model.compactToolResults,
+        // Reply reserve (core r23c): sent every time (shared agent), the core's default 1536 unless the model sets its own.
+        'replyReserve': model.replyReserve ?? 1536,
         // Command scope + undo (core 2026-11-14; older cores ignore them). Sent every time (shared agent): off unless the model sets them.
         'scope': model.scope ?? {'enabled': false},
         'undo': model.undo,
