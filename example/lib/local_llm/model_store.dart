@@ -53,7 +53,7 @@ class LocalLlmModelStore {
   Future<_RegistryFile> _readRegistry() async {
     if (_cached != null) return _cached!;
     var registry = const _RegistryFile(localLlmDefaultModelId, [], 'car', {});
-    var newDefault = false;
+    var newDefault = false, newDemoDefault = false;
     try {
       final file = await _registryFile();
       if (await file.exists()) {
@@ -70,13 +70,24 @@ class LocalLlmModelStore {
           localDemos.contains(json['demo']) ? json['demo'] as String : 'car',
           Map<String, String>.from(json['selectedByDemo'] as Map? ?? const {}),
         );
+        // A demo whose default changed (2026-12-01: car g3c -> g12w): an explicit pick of its earlier default follows the new one, once
+        // (the file then records the current defaults, so a later manual pick of the earlier model is kept).
+        final demoDefaults = Map<String, String>.from(json['demoDefaults'] as Map? ?? localLlmEarlierDemoDefaultModel);
+        final picks = {
+          for (final e in registry.selectedByDemo.entries)
+            if (!(demoDefaults[e.key] != localLlmDemoDefaultModel[e.key] && e.value == demoDefaults[e.key])) e.key: e.value,
+        };
+        if (picks.length != registry.selectedByDemo.length) {
+          newDemoDefault = true;
+          registry = _RegistryFile(registry.selectedModelId, registry.customModels, registry.demo, picks);
+        }
       }
     } catch (_) {
       // A corrupt settings file must not block the chat; use the defaults.
     }
     _cached = registry;
     setCurrentLocalDemo(registry.demo);
-    if (newDefault) await _writeRegistry((registry) => registry);
+    if (newDefault || newDemoDefault) await _writeRegistry((registry) => registry);
     return registry;
   }
 
@@ -94,6 +105,7 @@ class LocalLlmModelStore {
         'customModels': [for (final model in next.customModels) model.toJson()],
         'demo': next.demo,
         'selectedByDemo': next.selectedByDemo,
+        'demoDefaults': localLlmDemoDefaultModel,
       }));
     });
     return _writeChain;

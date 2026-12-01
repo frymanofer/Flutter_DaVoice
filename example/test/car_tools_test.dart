@@ -26,6 +26,32 @@ void main() {
     expect(carTools(wording: 'h3').firstWhere((t) => t.name == 'unlock_car').execution, isNotNull);
   });
 
+  // as the RN example's __tests__/carTools.test.ts (2026-11-30): g12w's 24-tool list = vw_demo + set_trunk + set_steering_wheel_heater in the
+  // catalog's order (the order it was trained and evaluated with); g3c keeps its 22.
+  group('g12w tool list (carToolsExtra)', () {
+    const g12w = ['navigate_to', 'find_along_route', 'get_trip_eta', 'set_route_avoid', 'set_temperature', 'set_dual_zone_temperature',
+      'comfort_feeling', 'set_fan_speed', 'set_airflow', 'set_defrost', 'set_window', 'open_door', 'close_doors', 'lock_car', 'unlock_car',
+      'set_sunroof', 'set_trunk', 'set_seat_climate', 'set_steering_wheel_heater', 'play_media', 'tune_radio', 'set_audio_source', 'set_volume',
+      'get_vehicle_status'];
+    test('24 tools in the trained order; the default list is unchanged (22, no trunk / wheel heater)', () {
+      expect(carTools(wording: 'h3d', extra: ['set_trunk', 'set_steering_wheel_heater']).map((t) => t.name).toList(), g12w);
+      expect(carTools(wording: 'h3d').map((t) => t.name).toList(),
+          g12w.where((n) => n != 'set_trunk' && n != 'set_steering_wheel_heater').toList());
+    });
+    test('trunk + steering wheel heater say what they did (en, pt-BR sentences tested 5/5 on brv3)', () {
+      expect(say('set_trunk', {'which': 'trunk', 'action': 'open'}), 'I opened the trunk.');
+      expect(car.state.trunk, 'open');
+      expect(say('set_trunk', {'which': 'frunk', 'action': 'close'}), 'I closed the front trunk.');
+      expect(say('set_steering_wheel_heater', {'on': true}), 'I turned on the steering wheel heater.');
+      expect(car.state.wheelHeater, true);
+      setCurrentAppLanguage('pt-BR');
+      expect(say('set_trunk', {'which': 'trunk', 'action': 'close'}), 'Fechei o porta-malas do carro para você.');
+      expect(say('set_trunk', {'which': 'frunk', 'action': 'open'}), 'Deixei o porta-malas dianteiro aberto para você.');
+      expect(say('set_steering_wheel_heater', {'on': false}), 'Desliguei o aquecimento do volante para você.');
+      expect(car.state.wheelHeater, false);
+    });
+  });
+
   group('windows by place', () {
     test('success / already, en', () {
       expect(say('set_window', {'window': 'front_left', 'position': 'open'}), 'I opened the front left window.');

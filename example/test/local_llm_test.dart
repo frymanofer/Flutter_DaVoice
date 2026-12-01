@@ -131,6 +131,21 @@ void main() {
       expect((await reopened.selectedModel()).id, localLlmDemoDefaultModel[currentLocalDemo]);
     });
 
+    test("an earlier car pick of g3c follows the car demo's new default (g12w) once; a later g3c pick is kept", () async {
+      final file = File('${dir.path}/$localLlmStorageDir/model_registry.json');
+      await file.parent.create(recursive: true);
+      await file.writeAsString(jsonEncode({
+        'selectedModelId': localLlmDavoiceAutomotiveG3c,
+        'defaultModelId': localLlmDefaultModelId,
+        'demo': 'car',
+        'selectedByDemo': {'car': localLlmDavoiceAutomotiveG3c},
+      }));
+      expect((await store.selectedModel()).id, localLlmDavoiceAutomotiveG12w);
+      await store.selectModel(localLlmDavoiceAutomotiveG3c);
+      final reopened = LocalLlmModelStore(baseDirectory: () async => dir);
+      expect((await reopened.selectedModel()).id, localLlmDavoiceAutomotiveG3c);
+    });
+
     test('rejects invalid custom models', () async {
       Future<void> add(String url, int context) => store.addCustomModel(
             displayName: 'X',
@@ -203,7 +218,7 @@ void main() {
 
     test("a model's pre-warmed state is restored on the first start and not saved again", () async {
       final model = await service.store.selectedModel();
-      expect(model.prebuiltStates, isNotEmpty, reason: "the car demo's model (g3c_it3639) ships pre-warmed states");
+      expect(model.prebuiltStates, isNotEmpty, reason: "the car demo's model (g12w_it1) ships pre-warmed states");
       final prebuilt = File(await service.store.prebuiltStatePath(model, 'en'));
       await prebuilt.writeAsString('state');
       await service.warmUp();
