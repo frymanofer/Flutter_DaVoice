@@ -9,6 +9,7 @@ import 'chat_template.dart';
 import 'confidence.dart';
 import 'demo.dart';
 import 'model_config.dart';
+import 'resumable_download.dart';
 
 /// Which models exist (built-ins plus user-added), which one is selected, and
 /// their downloaded GGUF files. Settings persist in one small JSON file under
@@ -187,49 +188,27 @@ class LocalLlmModelStore {
       final name = e.uri.pathSegments.last;
       if (e is File && name.startsWith(own) && name.endsWith('.kvstate')) return null;
     }
+    // Continues where it stopped (also at the next app start), as the React Native car agent (resumable_download.dart).
     final temp = File('$destPath.download');
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
-    try {
-      final response = await (await client.getUrl(Uri.parse(entry.url))).close();
-      if (response.statusCode != HttpStatus.ok) {
-        await response.drain<void>();
-        throw HttpException('pre-warmed state download failed: HTTP ${response.statusCode}');
-      }
-      final total = response.contentLength > 0 ? response.contentLength : entry.sizeBytes;
-      var received = 0;
-      var lastReport = DateTime.fromMillisecondsSinceEpoch(0);
-      final sink = temp.openWrite();
-      try {
-        await for (final chunk in response) {
-          sink.add(chunk);
-          received += chunk.length;
-          final now = DateTime.now();
-          if (onProgress != null && now.difference(lastReport).inMilliseconds >= 100) {
-            lastReport = now;
-            onProgress(received / total);
-          }
-        }
-        await sink.flush();
-      } finally {
-        await sink.close();
-      }
-      final digest = await sha256.bind(temp.openRead()).first;
-      if (digest.toString() != entry.sha256.toLowerCase()) {
-        throw const HttpException('pre-warmed state download failed: checksum mismatch');
-      }
-      if (await dest.exists()) {
-        await temp.delete();
-      } else {
-        await temp.rename(destPath);
-      }
-      onProgress?.call(1);
-      return destPath;
-    } catch (_) {
-      if (await temp.exists()) await temp.delete();
-      rethrow;
-    } finally {
-      client.close(force: true);
+    await downloadResumable(
+      url: entry.url,
+      tmpPath: temp.path,
+      expectedBytes: entry.sizeBytes,
+      onProgress: onProgress,
+      log: '[LocalLLM] pre-warmed state ($language):',
+    );
+    final digest = await sha256.bind(temp.openRead()).first;
+    if (digest.toString() != entry.sha256.toLowerCase()) {
+      await temp.delete();
+      throw const HttpException('pre-warmed state download failed: checksum mismatch');
     }
+    if (await dest.exists()) {
+      await temp.delete();
+    } else {
+      await temp.rename(destPath);
+    }
+    onProgress?.call(1);
+    return destPath;
   }
 
   String _kvStatePrefix(LocalLlmModelConfig model) {
@@ -325,63 +304,31 @@ class LocalLlmModelStore {
     final dest = File(await modelPath(model));
     if (await dest.exists()) return;
     await dest.parent.create(recursive: true);
+    // Continues an earlier, stopped download of this file (also from an earlier app start); see resumable_download.dart.
     final temp = File('${dest.path}.download');
-
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 30);
-    try {
-      final request = await client.getUrl(Uri.parse(model.url));
-      final response = await request.close();
-      if (response.statusCode != HttpStatus.ok) {
-        await response.drain<void>();
-        throw HttpException(
-          'Model download failed for ${model.displayName}: HTTP ${response.statusCode}',
-        );
-      }
-      final total = response.contentLength;
-      var received = 0;
-      var lastReport = DateTime.fromMillisecondsSinceEpoch(0);
-      final sink = temp.openWrite();
-      try {
-        await for (final chunk in response) {
-          sink.add(chunk);
-          received += chunk.length;
-          final now = DateTime.now();
-          // About 10 updates a second; a multi-GB file only crosses a few
-          // dozen whole-percent boundaries.
-          if (total > 0 && onProgress != null && now.difference(lastReport).inMilliseconds >= 100) {
-            lastReport = now;
-            onProgress(received / total);
-          }
-        }
-        await sink.flush();
-      } finally {
-        await sink.close();
-      }
-      if (total > 0 && received != total) {
-        throw HttpException(
-          'Model download for ${model.displayName} was cut off ($received of $total bytes)',
-        );
-      }
-      // A wrong file would otherwise load as a broken model.
-      final expected = model.sha256;
-      if (expected != null) {
-        final digest = await sha256.bind(temp.openRead()).first;
-        if (digest.toString() != expected.toLowerCase()) {
-          throw HttpException('Model download failed for ${model.displayName}: checksum mismatch');
-        }
-      }
-      if (await dest.exists()) {
+    await downloadResumable(
+      url: model.url,
+      tmpPath: temp.path,
+      // exact only for models with a sha256 (built-in); a custom model's size is approximate
+      expectedBytes: model.sha256 != null ? model.sizeBytes : null,
+      onProgress: onProgress,
+      log: '[LocalLLM] model download (${model.displayName}):',
+    );
+    // A cut-off or wrong file would otherwise load as a broken model.
+    final expected = model.sha256;
+    if (expected != null) {
+      final digest = await sha256.bind(temp.openRead()).first;
+      if (digest.toString() != expected.toLowerCase()) {
         await temp.delete();
-      } else {
-        await temp.rename(dest.path);
+        throw HttpException('Model download failed for ${model.displayName}: checksum mismatch');
       }
-      onProgress?.call(1);
-    } catch (_) {
-      if (await temp.exists()) await temp.delete();
-      rethrow;
-    } finally {
-      client.close(force: true);
     }
+    if (await dest.exists()) {
+      await temp.delete();
+    } else {
+      await temp.rename(dest.path);
+    }
+    onProgress?.call(1);
   }
 
   /// Deletes `.gguf` files no listed model uses any more (e.g. after a

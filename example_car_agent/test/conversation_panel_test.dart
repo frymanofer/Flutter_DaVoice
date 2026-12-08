@@ -11,7 +11,7 @@ Widget _host(Widget child) => MaterialApp(home: Scaffold(body: SingleChildScroll
 
 void main() {
   testWidgets('just talk: the free mode timeouts; wake word: its own, with pre-fetch and the stop word', (tester) async {
-    await tester.pumpWidget(_host(ConversationSettingsPanel(value: defaultConversationSettings, onChanged: (_) {})));
+    await tester.pumpWidget(_host(ConversationSettingsPanel(value: defaultConversationSettings.copyWith(wakeWord: false), onChanged: (_) {})));
     expect(find.text('Stop listening after'), findsOneWidget);
     expect(find.text('Pre-fetch'), findsNothing);
     await tester.pumpWidget(_host(ConversationSettingsPanel(value: defaultConversationSettings.copyWith(wakeWord: true), onChanged: (_) {})));
@@ -26,7 +26,7 @@ void main() {
 
   testWidgets('every tap changes only its own setting', (tester) async {
     ConversationSettings? got;
-    const base = defaultConversationSettings;
+    final base = defaultConversationSettings.copyWith(wakeWord: false);
     await tester.pumpWidget(_host(ConversationSettingsPanel(value: base, onChanged: (v) => got = v)));
     Future<void> tap(String key) async {
       await tester.ensureVisible(find.byKey(ValueKey('conversation:$key')));
@@ -46,8 +46,8 @@ void main() {
     await tester.pumpWidget(_host(ConversationSettingsPanel(value: wake, onChanged: (v) => got = v)));
     await tap('Pre-fetch:Off');
     expect(got, wake.copyWith(wakeWordMode: wake.wakeWordMode.copyWith(preFetchMs: 0)));
-    await tap('Follow-up without the wake word:15 s');
-    expect(got, wake.copyWith(wakeWordMode: wake.wakeWordMode.copyWith(followUpMs: 15000)));
+    await tap('Follow-up without the wake word:30 s');
+    expect(got, wake.copyWith(wakeWordMode: wake.wakeWordMode.copyWith(followUpMs: 30000)));
     await tester.ensureVisible(find.byType(Switch));
     await tester.tap(find.byType(Switch));
     expect(got, wake.copyWith(wakeWordMode: wake.wakeWordMode.copyWith(stopWord: true)));
@@ -56,7 +56,7 @@ void main() {
   testWidgets('the bar: the gear opens the panel; asleep, a tap wakes the conversation', (tester) async {
     var taps = 0;
     await tester.pumpWidget(_host(ConversationBar(
-      settings: defaultConversationSettings,
+      settings: defaultConversationSettings.copyWith(wakeWord: false),
       onChanged: (_) {},
       phase: ConversationPhase.asleep,
       wakePhrase: 'Hey Coach',

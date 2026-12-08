@@ -197,6 +197,7 @@ class LocalLlmService {
   String? _activeModelId;
   Future<void>? _activeLoad;
   bool _activeLoadDone = false;
+  Future<void>? _warmUpGeneration;
 
   /// True once [modelId] has finished loading and is the engine's model.
   bool isModelReady(String modelId) => _activeLoadDone && _activeModelId == modelId;
@@ -231,58 +232,68 @@ class LocalLlmService {
     });
     final prebuiltPath = await prebuiltDownload;
     onWarming?.call();
-    // The system prompt processed at an earlier start: restored in under a second instead of ~30-40 s of prompt processing on a
-    // phone CPU. Keyed by the prompt's system part (demo, language, tools), newest 2 per model file (model_store.dart). Only once
-    // per native load; a broken file is deleted.
-    try {
-      final agent = await _agentFor(model);
-      final date = currentDateText();
-      final prompt = await agent.call('prompt', {'text': 'Hello', 'history': history, 'date': date}) as String;
-      // Language in the name: see LocalLlmModelStore.downloadPrebuiltState (as the RN example).
-      final statePath = await store.kvStatePath(model, '$language-${stablePromptKey(prompt, date)}');
-      final stateExists = await File(statePath).exists();
-      // No state of its own yet: the pre-warmed one (same prompt up to the date line in the cache prompt order).
-      final restorePath = stateExists ? statePath : prebuiltPath;
-      var restoredPrebuilt = false;
-      final load = '${model.id}#$_nativeLoads';
-      if (_stateRestoredFor != load && restorePath != null) {
-        final t0 = DateTime.now();
-        try {
-          final n = await llm.loadState(restorePath);
-          restoredPrebuilt = !stateExists;
-          // ignore: avoid_print
-          print('[LocalLLM] KV state restored${restoredPrebuilt ? ' (pre-warmed)' : ''}: $n tokens in ${DateTime.now().difference(t0).inMilliseconds} ms');
-        } catch (error) {
-          // ignore: avoid_print
-          print('[LocalLLM] KV state not usable, deleted: $error');
-          final broken = File(restorePath);
-          await broken.delete().catchError((_) => broken);
+    // A turn waits for this (generateReplyStream): the cancel() that ends the warm-up would also stop a turn that started meanwhile
+    // (as the React Native provider.ts warmUpGeneration; 2026-11-09 phone: empty reply, handed over).
+    final generation = () async {
+      // The system prompt processed at an earlier start: restored in under a second instead of ~30-40 s of prompt processing on a
+      // phone CPU. Keyed by the prompt's system part (demo, language, tools), newest 2 per model file (model_store.dart). Only once
+      // per native load; a broken file is deleted.
+      try {
+        final agent = await _agentFor(model);
+        final date = currentDateText();
+        final prompt = await agent.call('prompt', {'text': 'Hello', 'history': history, 'date': date}) as String;
+        // Language in the name: see LocalLlmModelStore.downloadPrebuiltState (as the RN example).
+        final statePath = await store.kvStatePath(model, '$language-${stablePromptKey(prompt, date)}');
+        final stateExists = await File(statePath).exists();
+        // No state of its own yet: the pre-warmed one (same prompt up to the date line in the cache prompt order).
+        final restorePath = stateExists ? statePath : prebuiltPath;
+        var restoredPrebuilt = false;
+        final load = '${model.id}#$_nativeLoads';
+        if (_stateRestoredFor != load && restorePath != null) {
+          final t0 = DateTime.now();
+          try {
+            final n = await llm.loadState(restorePath);
+            restoredPrebuilt = !stateExists;
+            // ignore: avoid_print
+            print('[LocalLLM] KV state restored${restoredPrebuilt ? ' (pre-warmed)' : ''}: $n tokens in ${DateTime.now().difference(t0).inMilliseconds} ms');
+          } catch (error) {
+            // ignore: avoid_print
+            print('[LocalLLM] KV state not usable, deleted: $error');
+            final broken = File(restorePath);
+            await broken.delete().catchError((_) => broken);
+          }
         }
-      }
-      _stateRestoredFor = load;
-      // Answer once, briefly, on the agent's real prompt: the system prompt is in the cache and the first decode has run.
-      final started = DateTime.now();
-      var tokens = 0;
-      await llm.generateStream(prompt, (_, done) {
-        if (!done && ++tokens == 4) llm.cancel();
-      });
-      final warmMs = DateTime.now().difference(started).inMilliseconds;
-      // ignore: avoid_print
-      print('[LocalLLM] warm-up answered ($tokens tokens) in $warmMs ms');
-      // Save the processed prompt when there is none for it yet, or the warm-up had to do real work (the file is ~400 MB).
-      // A pre-warmed state that fit (a fast warm-up) is not copied: it stays the state of this prompt.
-      if ((!stateExists && !(restoredPrebuilt && warmMs <= 5000)) || warmMs > 5000) {
-        final t0 = DateTime.now();
-        final n = await llm.saveState(statePath);
+        _stateRestoredFor = load;
+        // Answer once, briefly, on the agent's real prompt: the system prompt is in the cache and the first decode has run.
+        final started = DateTime.now();
+        var tokens = 0;
+        await llm.generateStream(prompt, (_, done) {
+          if (!done && ++tokens == 4) llm.cancel();
+        });
+        final warmMs = DateTime.now().difference(started).inMilliseconds;
         // ignore: avoid_print
-        print('[LocalLLM] KV state saved: $n tokens in ${DateTime.now().difference(t0).inMilliseconds} ms');
-        unawaited(store.deleteUnusedModelFiles().catchError((_) => <String>[]));
+        print('[LocalLLM] warm-up answered ($tokens tokens) in $warmMs ms');
+        // Save the processed prompt when there is none for it yet, or the warm-up had to do real work (the file is ~400 MB).
+        // A pre-warmed state that fit (a fast warm-up) is not copied: it stays the state of this prompt.
+        if ((!stateExists && !(restoredPrebuilt && warmMs <= 5000)) || warmMs > 5000) {
+          final t0 = DateTime.now();
+          final n = await llm.saveState(statePath);
+          // ignore: avoid_print
+          print('[LocalLLM] KV state saved: $n tokens in ${DateTime.now().difference(t0).inMilliseconds} ms');
+          unawaited(store.deleteUnusedModelFiles().catchError((_) => <String>[]));
+        }
+      } catch (error) {
+        // Only a speed-up: a failure here must not block the chat.
+        // ignore: avoid_print
+        print('[LocalLLM] warm-up state step skipped: $error');
+        await prefillForTurn(history, '');
       }
-    } catch (error) {
-      // Only a speed-up: a failure here must not block the chat.
-      // ignore: avoid_print
-      print('[LocalLLM] warm-up state step skipped: $error');
-      await prefillForTurn(history, '');
+    }();
+    _warmUpGeneration = generation;
+    try {
+      await generation;
+    } finally {
+      if (identical(_warmUpGeneration, generation)) _warmUpGeneration = null;
     }
     return model;
   }
@@ -315,6 +326,13 @@ class LocalLlmService {
     final model = await store.selectedModel();
     await _ensureModelLoaded(model, null);
     final agent = await _agentFor(model);
+    // Never start while the warm-up runs: its cancel() would stop this turn too (see warmUp).
+    final warming = _warmUpGeneration;
+    if (warming != null) {
+      // ignore: avoid_print
+      print('[LocalLLM] turn waits for the warm-up to finish');
+      await warming;
+    }
     try {
       return await agent.turn(
       {'text': userText, 'history': history, 'date': currentDateText()},

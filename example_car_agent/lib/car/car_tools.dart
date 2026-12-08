@@ -67,9 +67,12 @@ String _str(Object? v) => v == null ? '' : '$v';
 
 /// A number as the JS app prints it: 22 (not 22.0), 22.5; pt-BR with a comma.
 String _n(num v) {
-  final s = v == v.roundToDouble() ? v.toInt().toString() : v.toString();
+  final s = _plain(v);
   return _pt ? s.replaceAll('.', ',') : s;
 }
+
+/// A number as the React Native carTools.ts writes `${n}` in the range refusals (a point in both languages; the TTS library reads it).
+String _plain(num v) => v == v.roundToDouble() ? v.toInt().toString() : v.toString();
 
 num? _num(Object? v) => v is num ? v : (v is String ? num.tryParse(v) : null);
 
@@ -109,8 +112,8 @@ final Map<String, bool Function(_Args)> _notWhileDriving = {
 num _range(Object? value, num min, num max, String what) {
   final n = _num(value);
   if (n == null || n.isNaN || n < min || n > max) {
-    throw _Refused(_l("I didn't change it: ${what.toLowerCase()} must be between ${_n(min)} and ${_n(max)}.",
-        'Não mudei: ${what.toLowerCase()} precisa ficar entre ${_n(min)} e ${_n(max)}.'));
+    throw _Refused(_l("I didn't change it: ${what.toLowerCase()} must be between ${_plain(min)} and ${_plain(max)}.",
+        'Não mudei: ${what.toLowerCase()} precisa ficar entre ${_plain(min)} e ${_plain(max)}.'));
   }
   return n;
 }
@@ -257,8 +260,8 @@ final Map<String, _Outcome Function(_Args)> _handlers = {
 
     final d = check(a['driver']), p = check(a['passenger']);
     if (d == null && p == null) {
-      throw _Refused(_l("I didn't change the temperature: both values must be between ${_n(min)} and ${_n(max)}.",
-          'Não mudei a temperatura: os dois valores precisam ficar entre ${_n(min)} e ${_n(max)}.'));
+      throw _Refused(_l("I didn't change the temperature: both values must be between ${_plain(min)} and ${_plain(max)}.",
+          'Não mudei a temperatura: os dois valores precisam ficar entre ${_plain(min)} e ${_plain(max)}.'));
     }
     if (d == _s.temperature['driver'] && p == _s.temperature['passenger'] && u == _s.unit) {
       return _already(_l('temperatures already set', 'temperaturas já ajustadas'),
@@ -283,8 +286,8 @@ final Map<String, _Outcome Function(_Args)> _handlers = {
     final badSide = d != null ? _l('the passenger side', 'o do passageiro') : _l("the driver's side", 'o do motorista');
     final v = d ?? p!;
     return _done(_l('partly: $okSide ${_degrees(v, u)}', 'parcial: $okSide ${_degrees(v, u)}'), result,
-        _l('I set $okSide to ${_degrees(v, u)}, but not $badSide: it must be between ${_n(min)} and ${_n(max)}.',
-            'Coloquei $okSide em ${_degrees(v, u)}, mas não $badSide: precisa ficar entre ${_n(min)} e ${_n(max)}.'));
+        _l('I set $okSide to ${_degrees(v, u)}, but not $badSide: it must be between ${_plain(min)} and ${_plain(max)}.',
+            'Coloquei $okSide em ${_degrees(v, u)}, mas não $badSide: precisa ficar entre ${_plain(min)} e ${_plain(max)}.'));
   },
   'comfort_feeling': (a) {
     final cold = a['feeling'] == 'cold';
@@ -708,7 +711,7 @@ Object? runCarTool(String name, Map<String, Object?> args, {bool undoing = false
     }
     final status = result['status'];
     if (status is String && status.startsWith('Done: ')) {
-      final said = undoing ? _l('Undone. ${cap(out.summary)}.', 'Desfeito. ${cap(out.summary)}.') : '${cap(out.summary)}.';
+      final said = '${cap(out.summary)}.'; // as RN carTools.ts (undo too)
       noteCarSay(name, said, !undoing, args: args, kind: kind);
       return ToolReply({'ok': true, ...result}, said);
     }
@@ -741,6 +744,13 @@ Object? runCarTool(String name, Map<String, Object?> args, {bool undoing = false
       if (failedUndo) 'undo': false,
       if (offer != null && offer.isNotEmpty && !undoing) 'offer': {'calls': offer},
     }, refusal);
+  } catch (error) {
+    // Not a refusal (a bug, a bad argument): on the card and in the log too, then the agent gets the error (as RN carTools.ts).
+    final reason = error.toString();
+    car.record(name, args, reason, ok: false, blocked: reason);
+    // ignore: avoid_print
+    print('[Car] REFUSED $name ${jsonEncode(args)}: $reason');
+    throw StateError('Not done: $reason');
   }
 }
 

@@ -9,7 +9,7 @@
 //                  after generalQuestionsLocalIntro (no second model, no tools). Needs flutter_davoice_llm with the agent core of
 //                  2026-11-19 or later; an older one behaves like 'message'.
 
-const generalQuestionsMode = 'message'; // 'gemini' | 'message' | 'local'
+const generalQuestionsMode = 'local'; // 'gemini' | 'message' | 'local'
 
 /// (b) What the driver hears when there is no remote assistant.
 const generalQuestionsMessage = {

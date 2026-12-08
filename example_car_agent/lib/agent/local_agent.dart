@@ -89,7 +89,18 @@ class LocalAgent {
       },
     };
     final agent = _agent;
-    if (agent != null) await (await agent).configure(_keys);
+    if (agent != null) await (await agent).configure(_withLanguage(_keys));
+  }
+
+  /// The keys with the Wikipedia of the app's language at the time the agent is created (as the React Native LocalAgent.ts, which
+  /// creates the agent after the language screen): setKeys runs at start-up, before the language is chosen.
+  static Map<String, Object?> _withLanguage(Map<String, Object?> keys) {
+    final web = keys['webSearch'];
+    if (web is! Map) return keys;
+    return {
+      ...keys,
+      'webSearch': {...web, 'wikipediaLanguage': currentAppLanguage.toLowerCase().startsWith('pt') ? 'pt' : 'en'},
+    };
   }
 
   /// Tool scopes the app authorizes besides door_locks (none).
@@ -156,7 +167,7 @@ class LocalAgent {
             // The whole chat (user, model outputs, tools, replies), readable
             // off the phone even when the console drops lines.
             'chatLogPath': '${dir.path}/davoice_chat.log',
-            ..._keys,
+            ..._withLanguage(_keys),
           }, onEvent: (event) {
             // ignore: avoid_print
             if (event.type == 'log') print('[DavoiceAgent] ${event.json['level']}: ${event.json['message']}');

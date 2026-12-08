@@ -1,9 +1,12 @@
 // Screen 1 · Language, "under the hood" (React Native: src/redesign/LanguageHoodScreen.tsx). The hood photo, the selected language glowing on
 // the engine, a scrolling module rack of languages and the install button. Title, engine and rack sit on what is painted in the image, so
 // they scale with the screen width; only the button is anchored to the bottom.
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+import 'other_languages.dart';
 import 'theme.dart';
 
 const _kHood = 'assets/images/redesign/hood_background_B.jpg';
@@ -314,7 +317,7 @@ class _LanguageHoodScreenState extends State<LanguageHoodScreen>
                       Text(
                         widget.languages.any((l) => l.tuned == false)
                             ? 'Tuned: full car agent. Basic: asks before every action.'
-                            : 'Installs once and runs offline.',
+                            : 'Tuned for the car agent. Other languages: contact DaVoice.',
                         style:
                             inter(
                               d(12),
@@ -370,10 +373,12 @@ class _LanguageHoodScreenState extends State<LanguageHoodScreen>
                           child: ListView.separated(
                             controller: _scroll,
                             padding: const EdgeInsets.fromLTRB(10, 10, 16, 22),
-                            itemCount: rack.length,
+                            itemCount: rack.length + 1,
                             separatorBuilder: (_, _) =>
                                 const SizedBox(height: 8),
                             itemBuilder: (context, i) {
+                              // any other language: contact DaVoice (email or copy the address)
+                              if (i == rack.length) return const _ContactTile();
                               final lang = rack[i];
                               final on = lang.id == _picked;
                               return Semantics(
@@ -553,6 +558,46 @@ class _LanguageHoodScreenState extends State<LanguageHoodScreen>
               ],
             );
           },
+        ),
+      ),
+    );
+  }
+}
+
+/// The rack's last tile: "Other languages / Contact DaVoice" opens the contact sheet (other_languages.dart).
+class _ContactTile extends StatelessWidget {
+  const _ContactTile();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      button: true,
+      label: 'Other languages: contact DaVoice',
+      child: GestureDetector(
+        key: const ValueKey('language:other'),
+        onTap: () => unawaited(showOtherLanguagesSheet(context)),
+        child: Container(
+          height: 54,
+          padding: const EdgeInsets.only(left: 10, right: 30),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(color: C.tileBorder),
+            color: const Color(0xFF121A17),
+          ),
+          child: Stack(
+            children: [
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(otherLanguagesTitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(14, FontWeight.w700, Colors.white)),
+                  const SizedBox(height: 2),
+                  Text(otherLanguagesSubtitle, maxLines: 1, overflow: TextOverflow.ellipsis, style: inter(11, FontWeight.w400, C.mintLight)),
+                ],
+              ),
+              const Positioned(right: -22, top: 17, child: Icon(Icons.mail_outline_rounded, size: 16, color: C.mintLight)),
+            ],
+          ),
         ),
       ),
     );

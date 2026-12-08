@@ -40,11 +40,14 @@ const _ptAndDo = r'\b(?:coloca|poe|bota|muda|aumenta|abaixa|abre|fecha|tranca|de
 
 /// Polite requests are requests ("Can you open the window?"): not questions about the state.
 const _enRequest = r'^(?:can|could|would|will) you (?!check|tell me|see)|^would you mind|^please\b';
+/// A command starts with its verb; Android's recognizer often ends one with "?" ("Open the driver window?", 2026-12-09 S20): still a
+/// request, not a question about the state (as the React Native stateAnswers.ts EN_COMMAND).
+const _enCommand = r'^(?:open|close|shut|lock|unlock|turn|switch|set|put|make|raise|lower|roll|start|stop|play|pause|leave|keep|crack|heat|cool|warm|increase|decrease|activate|deactivate|enable|disable|navigate|take me|drive|mute|unmute|skip)\b';
 
 bool _isQuestion(String raw, String f, String lang) {
   final t = f.replaceFirst(RegExp(_filler), '');
   final endsQ = RegExp(r'\?\s*$').hasMatch(raw);
-  if (lang == 'en') return !_has(t, _enRequest) && (_has(t, _enQ) || endsQ);
+  if (lang == 'en') return !_has(t, _enRequest) && (_has(t, _enQ) || (endsQ && !_has(t, _enCommand)));
   return _has(t, _ptQ) ||
       (endsQ &&
           !_has(t, r'^(?:abre|fecha|tranca|destranca|liga|desliga|deixa|coloca|poe|bota|aumenta|abaixa|esquenta|refresca|pode|voce pode|vc pode|da pra)\b'));

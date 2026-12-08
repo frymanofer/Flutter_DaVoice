@@ -158,9 +158,10 @@ void main() {
         expect(calls, contains('wakeword.unPauseDetection'));
         expect(wakewordPauseStopMicValues, isNotEmpty);
         expect(wakewordPauseStopMicValues, everyElement(isFalse));
-        // The wake word screen, listening.
-        expect(find.text('Say'), findsOneWidget);
-        expect(find.text('“Hey DaVoice”'), findsOneWidget);
+        // Setup done: the car agent opens at once (2026-12-08, as the React Native example_car_agent), no wake word screen and no
+        // mode menu. Without a model in the test it stays on the agent's loading screen.
+        expect(find.text('Say'), findsNothing);
+        expect(find.text('Starting the car agent'), findsOneWidget);
         Future<void> emit(String channel, Map<String, dynamic> event) async {
           messenger.handlePlatformMessage(
             channel,
@@ -184,10 +185,12 @@ void main() {
         for (var i = 0; i < 30; i++) {
           await tester.pump(const Duration(milliseconds: 100));
         }
-        // Car agent (as the React Native example_car_agent): the first wake word opens the on-device car agent, no mode menu. Without
-        // a model in the test it stays on the agent's loading screen.
+        // The wake word in the car agent wakes the conversation; still the loading screen, nothing said.
+        expect(calls, isNot(contains('speech.speak')));
         expect(find.text('Type to TTS'), findsNothing);
         expect(find.text('Starting the car agent'), findsOneWidget);
+        // nothing said after the wake word: the 8 s listening window ends, back to the wake word
+        await tester.pump(const Duration(seconds: 9));
         await tester.pumpWidget(const SizedBox.shrink());
         await tester.pump();
       },

@@ -19,8 +19,8 @@ dependencies:
   flutter:
     sdk: flutter
 
-  flutter_davoice: ^0.0.22
-  flutter_wake_word: ^0.0.60
+  flutter_davoice: ^0.0.25
+  flutter_wake_word: ^0.0.63
   flutter_davoice_llm: ^0.0.19  # on-device LLM + agent for Local AI Chat
 
   crypto: ^3.0.6  # model download checksums
@@ -30,6 +30,7 @@ dependencies:
   cupertino_icons: ^1.0.8
   cryptography: ^2.7.0
   url_launcher: ^6.3.2  # the privacy policy link in the settings
+  geolocator: ^14.2.0  # the weather (lib/car/weather.dart): the phone's approximate location
 
 dev_dependencies:
   integration_test:

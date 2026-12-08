@@ -133,11 +133,15 @@ class ConversationSettings {
   int get hashCode => Object.hash(interrupt, wakeWord, wakeWordMode, freeMode);
 }
 
-/// Today's behaviour: take turns; after the first wake word the microphone stays open (no wake word).
+/// Take turns, the wake word before each request (2026-12-08, user: the car screen opens right after setup and waits for the
+/// wake word; was "just talk"). An answer to the agent's question needs no wake word for 15 s (was 8 s, 2026-12-08).
+/// Pre-fetch 1 s (was 2 s, 2026-12-08 S20): the wake word ends right before the recognizer opens, so 1 s keeps a request said in one
+/// breath; 2 s gave Android's recognizer the whole wake word, which it wrote as "Hate the voice", "Take the voice".
+/// As the React Native car agent's DEFAULT_CONVERSATION_SETTINGS (src/conversation/settings.ts).
 const defaultConversationSettings = ConversationSettings(
   interrupt: false,
-  wakeWord: false,
-  wakeWordMode: WakeWordModeSettings(endOfSpeechMs: 1500, listenMs: 8000, followUpMs: 8000, preFetchMs: 2000, stopWord: false),
+  wakeWord: true,
+  wakeWordMode: WakeWordModeSettings(endOfSpeechMs: 1500, listenMs: 8000, followUpMs: 15000, preFetchMs: 1000, stopWord: false),
   freeMode: FreeModeSettings(endOfSpeechMs: 1500, idleMs: 0),
 );
 

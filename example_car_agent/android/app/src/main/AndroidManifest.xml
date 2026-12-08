@@ -1,7 +1,19 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Background listening: the microphone notification on Android 13+ (asked once at start-up; the service runs without it) -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>
+    <!-- Permissions the libraries declare but this app never uses (as the React Native car agent). CAPTURE_*_OUTPUT are system-only;
+         the battery exemption is restricted by Play policy; there is no overlay. -->
+    <uses-permission android:name="android.permission.CAPTURE_AUDIO_OUTPUT" tools:node="remove" />
+    <uses-permission android:name="android.permission.CAPTURE_MEDIA_OUTPUT" tools:node="remove" />
+    <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" tools:node="remove" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" tools:node="remove" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" tools:node="remove" />
+    <!-- Weather (lib/car/weather.dart): approximate location only, asked the first time the driver asks for the weather without naming a place -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
 
     <application
         android:label="DaVoice: AI Car Voice Agent"
@@ -32,6 +44,14 @@
         </activity>
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->
+        <!-- Background listening (as the React Native car agent): the wake word library starts its microphone foreground service with
+             the first detector; swiping the app away from Recents stops it with the task and closes the app (CloseOnSwipeService.kt). -->
+        <service android:name="com.davoice.keywordsdetection.keywordslibrary.MicrophoneService" android:stopWithTask="true" tools:node="merge" />
+        <service android:name=".CloseOnSwipeService" android:exported="false" android:stopWithTask="false" />
+        <!-- The speech library's media-playback service is never started by this app (as the React Native car agent) -->
+        <service android:name="com.davoice.tts.PlaybackService" tools:node="remove" />
+        <!-- geolocator's location service is never started (the weather asks for one position only) -->
+        <service android:name="com.baseflow.geolocator.GeolocatorLocationService" tools:node="remove" />
         <meta-data
             android:name="flutterEmbedding"
             android:value="2" />
@@ -45,6 +65,11 @@
         <intent>
             <action android:name="android.intent.action.PROCESS_TEXT"/>
             <data android:mimeType="text/plain"/>
+        </intent>
+        <!-- "Other languages": the email to DaVoice opens in the mail app -->
+        <intent>
+            <action android:name="android.intent.action.SENDTO"/>
+            <data android:scheme="mailto"/>
         </intent>
         <!-- the privacy policy link opens in the browser -->
         <intent>

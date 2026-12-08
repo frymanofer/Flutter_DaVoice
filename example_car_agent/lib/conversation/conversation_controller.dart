@@ -312,12 +312,20 @@ bool conversationTapEnabled(ConversationPhase phase) => phase == ConversationPha
 /// How speech recognition also writes each wake-phrase word, as word sequences (on the phone: "Hey couch", "A coach", "Hey the
 /// voice", "Hey da voice", "Hello voice").
 const _soundsLike = <String, List<List<String>>>{
-  'hey': [['hey'], ['hi'], ['hay'], ['hei'], ['a'], ['okay'], ['ok']],
+  // Android STT on the pre-fetched "Hey" (2026-12-08 S20: "Hate the voice. Can you open the doors?", "Hide the voice", "Take the voice").
+  // These count only in front of the next word of the phrase ("Hate the voice ..."), never alone ("Hide the car" stays).
+  'hey': [['hey'], ['hi'], ['hay'], ['hei'], ['a'], ['okay'], ['ok'], ['hate'], ['hide'], ['high'], ['heat'], ['hit'], ['he'], ['take']],
   'hello': [['hello'], ['hallo'], ['hullo'], ['hola'], ['allo'], ['hey'], ['hi']],
   'coach': [['coach'], ['couch'], ['koch'], ['coachs'], ['coaches']],
   'davoice': [
     ['davoice'], ['da', 'voice'], ['the', 'voice'], ['de', 'voice'], ['devoice'], ['divoice'], ['dvoice'], ['d', 'voice'],
     ['davoices'], ['the', 'voices'], ['voice'], ['voices'], ['davos'], ['davis'],
+    // Android STT on the pre-fetched wake word (2026-12-08 S20: "Boys, can you open all the doors please?"). Not "you": a request
+    // can start with it.
+    ['boys'], ['boy'],
+    // 2026-12-09 S20 (Flutter, 1 s pre-fetch): "Hey Dawn, Voice open ...", "Hey Dar, Voice open ...", "Hey, dog boys set the fan.", "Hey, John boys close the trunk?": any short word starting with
+    // "d" or "j" before "voice" (or "boys"), not do / did / does / don't / just (a form word starting with "~" is a pattern for one word).
+    ['~^(d(?!o\$|id\$|oes\$|ont\$)|j(?!ust\$))[a-z]{0,3}\$', '~^(voice|voices|boys|boy)\$'],
   ],
 };
 
@@ -333,6 +341,10 @@ final _leadingSeparators = RegExp(r'''^[\s,.!?;:'"“”‘’-]+''');
 String _norm(String w) => w.toLowerCase().replaceAll(_nonWord, '');
 List<List<String>> _forms(String phraseWord) => _soundsLike[phraseWord] ?? [[phraseWord]];
 bool _aloneWord(String word, String phraseWord) => (_alone[phraseWord] ?? [phraseWord]).contains(_norm(word));
+
+/// A transcript word against a form word: the same word, or "~pattern" (a regular expression for the whole word).
+bool _fits(String word, String formWord) =>
+    formWord.startsWith('~') ? RegExp(formWord.substring(1)).hasMatch(word) : word == formWord;
 
 /// The transcript without the wake phrase that leads it, so the model never gets it: "Hey DaVoice, open the window" -> "open the
 /// window". Also part of the phrase ("DaVoice, lock the car", "The voice, lock the car", "Hey, open the window"), the way
@@ -363,7 +375,7 @@ int _matchFrom(List<String> words, List<String> phrase, int from, [int at = 0]) 
   for (final form in _forms(phrase[from])) {
     var fits = at + form.length <= words.length;
     for (var i = 0; fits && i < form.length; i++) {
-      if (words[at + i] != form[i]) fits = false;
+      if (!_fits(words[at + i], form[i])) fits = false;
     }
     if (fits) {
       final taken = _matchFrom(words, phrase, from + 1, at + form.length);

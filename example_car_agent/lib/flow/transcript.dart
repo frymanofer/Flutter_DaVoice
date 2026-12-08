@@ -78,6 +78,11 @@ String normalizeTextForSpeech(String input) {
   var start = 0;
   for (var index = 0; index < text.length; index++) {
     if (!'.!?'.contains(text[index])) continue;
+    // A period ends a sentence only before a space (or a closing quote): not inside "DaVoice.io", "12.5" or "e.g".
+    // At the end of the text so far it may still be followed by more of the word: wait for the next piece.
+    if (text[index] == '.') {
+      if (index + 1 >= text.length || !RegExp(r'''[\s"')\]]''').hasMatch(text[index + 1])) continue;
+    }
     var boundary = index + 1;
     while (boundary < text.length && '"\')]'.contains(text[boundary])) {
       boundary++;

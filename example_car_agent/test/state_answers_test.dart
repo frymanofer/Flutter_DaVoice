@@ -96,6 +96,15 @@ void main() {
     expect(diffs, isEmpty);
   });
 
+  test('safety: a request is never answered as a question (as the RN stateAnswers.test.ts)', () {
+    final s = carWith({});
+    for (final u in ['Lock the car', 'Close the windows', 'Open the sunroof', 'Can you lock the car?', 'Open the driver window?', 'Lock the car?',
+        'Turn on the heated seats?', 'Tranca o carro', 'Fecha os vidros', 'Abre o teto solar']) {
+      final lang = RegExp(r'^[A-Z][a-z]+ (o|os|a|as) ').hasMatch(u) ? 'pt-BR' : 'en';
+      expect(answerCarQuestion(u, lang, s), isNull, reason: u);
+    }
+  });
+
   test('nothing pending: a yes is passed on as it is (the agent core decides)', () {
     resetFollowUp();
     expect(carTurnInput('Yes', 'en', null, state: CarState()).text, 'Yes');

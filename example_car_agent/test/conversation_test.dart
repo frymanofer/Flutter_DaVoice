@@ -57,6 +57,13 @@ class _FakeClock {
 
 const _rnFixtures = '../../ReactNative_DaVoice/example_car_agent/__tests__/fixtures';
 
+// The settings the shared flows (also run by the React Native apps) were written for: the defaults before 2026-12-08 (just talk, an
+// 8 s follow-up, a 2 s pre-fetch). The app's defaults changed (wake word, 15 s, 1 s); the flows stay the same, so they run on these.
+final _flowBaseSettings = defaultConversationSettings.copyWith(
+  wakeWord: false,
+  wakeWordMode: defaultConversationSettings.wakeWordMode.copyWith(followUpMs: 8000, preFetchMs: 2000),
+);
+
 void main() {
   test('the React Native apps and this app share the same fixtures', () {
     for (final name in ['conversation_flow.json', 'conversation_barge_in.json', 'conversation_wake_phrase.json']) {
@@ -66,14 +73,14 @@ void main() {
   });
 
   group('conversation settings', () {
-    test('defaults keep the behaviour from before the settings', () {
+    test('defaults: the wake word before each request (2026-12-08), take turns, 1.5 s, 15 s to answer a question', () {
       expect(defaultConversationSettings.toJson(), {
         'interrupt': false,
-        'wakeWord': false,
-        'wakeWordMode': {'endOfSpeechMs': 1500, 'listenMs': 8000, 'followUpMs': 8000, 'preFetchMs': 2000, 'stopWord': false},
+        'wakeWord': true,
+        'wakeWordMode': {'endOfSpeechMs': 1500, 'listenMs': 8000, 'followUpMs': 15000, 'preFetchMs': 1000, 'stopWord': false},
         'freeMode': {'endOfSpeechMs': 1500, 'idleMs': 0},
       });
-      expect(defaultConversationSettings.description, 'Just talk · take turns');
+      expect(defaultConversationSettings.description, 'Wake word · take turns');
     });
 
     test('normalize fills, clamps and drops what it does not know (as the RN test)', () {
@@ -88,7 +95,7 @@ void main() {
       });
       expect(s.toJson(), {
         'interrupt': true,
-        'wakeWord': false,
+        'wakeWord': true,
         'wakeWordMode': {'endOfSpeechMs': 500, 'listenMs': 7000, 'followUpMs': 0, 'preFetchMs': 3000, 'stopWord': false},
         'freeMode': {'endOfSpeechMs': 1500, 'idleMs': 0},
       });
@@ -101,7 +108,7 @@ void main() {
       expect(followUpChoices.map((c) => c.value), contains(8000));
       expect(preFetchChoices.map((c) => c.value), contains(2000));
       expect(idleChoices.map((c) => c.value), contains(0));
-      final s = normalizeConversationSettings({'wakeWordMode': {'endOfSpeechMs': 1500}, 'freeMode': {'endOfSpeechMs': 3000}});
+      final s = normalizeConversationSettings({'wakeWord': false, 'wakeWordMode': {'endOfSpeechMs': 1500}, 'freeMode': {'endOfSpeechMs': 3000}});
       expect(s.endOfSpeechMs, 3000);
       expect(s.copyWith(wakeWord: true).endOfSpeechMs, 1500);
     });
@@ -123,6 +130,34 @@ void main() {
     final cases = (jsonDecode(File('test/fixtures/conversation_barge_in.json').readAsStringSync()) as List).cast<Map>();
     for (final c in cases) {
       expect(resolveBargeIn(c['heard'] as String, c['agent'] as String).name, c['decision'], reason: '"${c['heard']}" over "${c['agent']}"');
+    }
+  });
+
+  // Android STT's misreadings of the pre-fetched wake word (2026-12-08 S20), as the RN test (not in the shared fixture yet)
+  test('wake phrase: Android STT misreadings', () {
+    const cases = [
+      ['Boys, can you open all the doors please?', 'can you open all the doors please?'],
+      ['Hey boys open the trunk', 'open the trunk'],
+      ['Voice. Can you open all the doors please?', 'Can you open all the doors please?'],
+      ['You open all the door, please.', 'You open all the door, please.'],
+      ['Boys', ''],
+      ['Hate the voice. Can you open the doors?', 'Can you open the doors?'],
+      ['Hide the voice, lock the car', 'lock the car'],
+      ['High da voice open the trunk', 'open the trunk'],
+      ['Take the voice. Can you lock the doors?', 'Can you lock the doors?'],
+      ['Hide the car keys', 'Hide the car keys'],
+      ['Take me home', 'Take me home'],
+      ['Lower the voice volume', 'Lower the voice volume'],
+      ['Hey Dawn, Voice open the driver window?', 'open the driver window?'],
+      ['Hey Dar, Voice open the driver window?', 'open the driver window?'],
+      ['Hey Don voice lock the car', 'lock the car'],
+      ['Hey, dog boys set the fan.', 'set the fan.'],
+      ['Hey, John boys close the trunk?', 'close the trunk?'],
+      ['Just voice the message', 'Just voice the message'],
+      ['Hey, do voice notes work?', 'do voice notes work?'],
+    ];
+    for (final c in cases) {
+      expect(dropWakePhrase(c[0], 'Hey Davoice'), c[1], reason: '"${c[0]}"');
     }
   });
 
@@ -149,7 +184,7 @@ void main() {
       test(flow['name'] as String, () async {
         final clock = _FakeClock();
         final log = <String>[];
-        var settings = normalizeConversationSettings(_merge(defaultConversationSettings.toJson(), flow['settings']));
+        var settings = normalizeConversationSettings(_merge(_flowBaseSettings.toJson(), flow['settings']));
         final c = ConversationController(
           ConversationCommands(
             openMic: (ms, _) async => log.add('openMic:$ms'),

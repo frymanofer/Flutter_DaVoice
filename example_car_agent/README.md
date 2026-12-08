@@ -26,9 +26,15 @@ Optional: your own keys (Gemini for general questions, web search) go in `config
 3. **Voice:** a built-in voice, an expressive voice (with style examples), or clone your own.
 4. **Isolate your voice:** record a short voice signature (five sentences, read aloud) so the agent answers only you, then
    test it. Or skip and answer any voice.
-5. **Wake word:** say "Hey Coach".
-6. **Starting the car agent:** the first start downloads, loads and warms up the on-device model.
-7. **The car agent:** the car seen from above (doors, windows, sunroof, trunk, seats, lights and climate change as you speak),
+5. **Starting the car agent:** the car screen opens right after setup; the first start downloads, loads and warms up the
+   on-device model.
+6. **The car agent:** say "Hey DaVoice" before each request ("Hey DaVoice, open the driver window"). When the agent asks a
+   question, answer within 15 seconds without the wake word. The conversation settings (the gear) switch to "just talk" and
+   change the timeouts. **Back** returns to the wake-word screen; the next wake word opens the car agent again. On Android it
+   keeps listening while the app is open in the background (the microphone notification shows it); swiping the app away
+   closes it. Weather questions ("What's the weather today?", "Will it rain in Lisbon tomorrow?") are answered by the app from
+   MET Norway, for your approximate location (asked the first time) or the place you name.
+   The car screen shows the car seen from above (doors, windows, sunroof, trunk, seats, lights and climate change as you speak),
    what was heard, what ran, the reply, the outcome and the model's score. The settings sheet has the model and **Local
    confidence** (on / off, threshold 0–1 in 0.05 steps, below it: Clarify, Remote or Decline). In debug builds, suggestion chips
    and a text field send commands without speaking.

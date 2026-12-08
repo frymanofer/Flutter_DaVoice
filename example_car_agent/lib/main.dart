@@ -11,6 +11,7 @@ import 'car/car_state.dart';
 import 'car/car_tools.dart';
 import 'car/follow_up.dart';
 import 'car/speech_composer.dart';
+import 'car/weather.dart';
 import 'conversation/conversation_controller.dart';
 import 'conversation/conversation_settings.dart';
 import 'conversation/conversation_store.dart';
@@ -26,6 +27,8 @@ import 'redesign/agent_loading_screen.dart';
 import 'redesign/car_agent_screen.dart';
 import 'redesign/install_speedometer_screen.dart';
 import 'redesign/language_hood_screen.dart';
+import 'redesign/other_languages.dart';
+import 'redesign/settings_gear.dart';
 import 'redesign/speaker_screens.dart';
 import 'redesign/theme.dart';
 import 'redesign/voice_screen.dart';
@@ -72,6 +75,17 @@ Future<void> main() async {
 const _speakerId = 0;
 // Id of the app's single enrolled speaker (live speaker-verification API).
 const _svSpeakerId = 'user';
+/// The same words this soon after the microphone came back are dropped as the recognizer's repeat (ms; RN SAME_WORDS_ECHO_MS).
+const _sameWordsEchoMs = 1500;
+/// Speech start-up (initAll) gives up after this (RN SPEECH_INIT_TIMEOUT_MS).
+const _speechInitTimeout = Duration(seconds: 120);
+// The speech recognizer's speaker-verification gate (flutter_davoice setSpeakerGateTiming; the wake word keeps its own).
+// hangoverMs 400: the gate closes 0.4 s after the owner's last matching check (Android's old default 1000 let a loud TV's words in right
+// after the request, 2026-12-08 S20: "Can you open the doors The way to fight?"). decisionIntervalMs 0: check every frame (Android's
+// old default 500 opens the gate later, so a short "Hi" could be lost). Both are iOS's own defaults; pre-roll stays the library's.
+// As the React Native car agent's STT_SPEAKER_GATE_TIMING.
+const _sttSpeakerGateHangoverMs = 400.0;
+const _sttSpeakerGateDecisionIntervalMs = 0.0;
 // The TTS model per app language: built in or a downloaded language pack (lib/tts/language_packs.dart, as the RN example's
 // src/tts/index.ts languageFile); every voice is a speaker of it.
 const _brazilianSpeakerSpeed = 1.0; // BRAZILIAN_SPEAKER_SPEED
@@ -252,7 +266,7 @@ class DavoiceExampleHome extends StatefulWidget {
   State<DavoiceExampleHome> createState() => _DavoiceExampleHomeState();
 }
 
-class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
+class _DavoiceExampleHomeState extends State<DavoiceExampleHome> with WidgetsBindingObserver {
   final _speech = FlutterDavoice();
   final _licenseController = TextEditingController();
   final _ttsController = TextEditingController(
@@ -314,6 +328,9 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
   bool _isFirstWakeWordCallback = true;
   bool _wakeWordArmed = false;
   bool _isHandlingWakeWord = false;
+  // The last request sent and when the microphone came back after a reply (the same-words echo guard).
+  String _lastSubmittedText = '';
+  DateTime _micReopenedAt = DateTime.fromMillisecondsSinceEpoch(0);
   bool _isTtsSpeaking = false;
   bool _speechEchoSessionActive = false;
   bool _isFullAIChatMode = false;
@@ -395,7 +412,10 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
   Timer? _speechSilenceTimer;
   int _speechUiEpoch = 0;
   bool _isSwitchingMode = false;
-  bool _suppressSpeechResults = false;
+  // Android: partial results are ignored while the recognizer reopens and 400 ms after (as the React Native car agent's
+  // suppressAndroidPartialResultsRef: what is left of the last request). iOS and final results: nothing is ignored.
+  bool _suppressAndroidPartials = false;
+  Timer? _suppressAndroidPartialsTimer;
   HttpClient? _activeGeminiClient;
   DateTime? _lastGeminiRequestAt;
   DateTime? _geminiBlockedUntil;
@@ -429,9 +449,25 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
 
   bool get _isLocalAIChat => _appModeChoice == _AppModeChoice.localAiChat;
 
+  /// Set-up stopped for the microphone permission: asked again whenever the app comes back (as the React Native car agent, which
+  /// asks on every return to the app; e.g. after the user allowed it in the phone's settings).
+  bool _waitingForMicPermission = false;
+  Timer? _setupWatchdog;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state != AppLifecycleState.resumed || !_waitingForMicPermission || _isBusy || !mounted) return;
+    unawaited(() async {
+      if (!(await Permission.microphone.status).isGranted) return;
+      _log('Microphone permission granted in the meantime: set-up continues');
+      await _startDemo();
+    }());
+  }
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _loadGeminiApiKey();
     _listenToSpeechEvents();
     // the saved conversation settings; the audio routing is set from them when the wake word starts
@@ -446,6 +482,8 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _setupWatchdog?.cancel();
     _loadingTicker?.cancel();
     _beginSpeechUiEpoch();
     for (final subscription in _subscriptions) {
@@ -518,9 +556,11 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
   bool get _speechResultsAllowed =>
       mounted &&
       _stage == _Stage.home &&
-      !_suppressSpeechResults &&
       !_isSwitchingMode &&
       (_isFullAIChatMode || _speechEchoSessionActive) &&
+      // asleep (waiting for the wake word or a tap): nothing heard counts, even if the recognizer was still open (as the React
+      // Native car agent's isConversationAsleep)
+      _conversation.phase != ConversationPhase.asleep &&
       (!_isTtsSpeaking || _conversation.duplexOpen);
 
   void _listenToSpeechEvents() {
@@ -533,6 +573,10 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
       }),
       _speech.onSpeechPartialResults.listen((event) {
         noteSpeechResult(event.speakerIds, event.speakerId);
+        if (Platform.isAndroid && _suppressAndroidPartials) {
+          _log('[STT_INIT_GUARD] ignoring Android partial result while the recognizer reopens: ${event.value.isEmpty ? '' : event.value.first}');
+          return;
+        }
         if (!_speechResultsAllowed) return;
         final current = event.value.isEmpty ? '' : event.value.first.trim();
         if (current.isEmpty) return;
@@ -540,10 +584,13 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
         if (_isFullAIChatMode) {
           if ((_isAIChatLoading || _isTtsSpeaking) && !_heardWhileBusy(current)) return;
           _conversation.userSpeech();
+          // As the React Native car agent (src/stt/index.ts): on iOS a partial only updates the transcript (the end-of-speech timer
+          // starts on a result); on Android partials and results are merged and each one restarts the timer, timed on the new text.
           final merged = Platform.isAndroid
               ? mergeTranscript(_lastTranscript, current)
               : current;
-          _scheduleAIChatTimeout();
+          if (Platform.isAndroid) _scheduleAIChatTimeout(merged);
+          if (merged == _lastTranscript) return;
           setState(() {
             _lastTranscript = merged;
             _partialTranscript = _shownTranscript(merged);
@@ -591,6 +638,8 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
         if (_isFullAIChatMode) {
           if ((_isAIChatLoading || _isTtsSpeaking) && !_heardWhileBusy(transcript)) return;
           _conversation.userSpeech();
+          // iOS: the same words again (the last partial) change nothing and leave the timer as it is (as RN)
+          if (!Platform.isAndroid && transcript == _lastTranscript) return;
           final merged = Platform.isAndroid
               ? mergeTranscript(_lastTranscript, transcript)
               : transcript;
@@ -599,7 +648,7 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
             _partialTranscript = _shownTranscript(merged);
             _message = 'Listening...';
           });
-          _scheduleAIChatTimeout();
+          _scheduleAIChatTimeout(merged);
           return;
         }
 
@@ -647,10 +696,22 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
 
   Future<void> _startDemo() async {
     _setupFailed = false;
+    // Android (as RN): a set-up that takes over a minute says so; speech start-up itself gives up after 2 minutes (_initializeSpeech).
+    _setupWatchdog?.cancel();
+    if (Platform.isAndroid) {
+      _setupWatchdog = Timer(const Duration(seconds: 60), () {
+        if (!mounted || _stage != _Stage.preparing || _setupFailed) return;
+        _log('[Demo] voice demo bootstrap is still running');
+        setState(() => _message = 'Still preparing the voice demo...');
+      });
+    }
     await _runBusy(() async {
       if (_licenseController.text.trim().isEmpty) await _loadBundledLicense();
+      _waitingForMicPermission = true;
       await _ensureMicPermission();
+      _waitingForMicPermission = false;
       if (Platform.isIOS) await _ensureSpeechRecognitionPermission();
+      await _ensureNotificationPermission();
       if (!mounted) return;
       await _initializeSpeechAndWakeWord(null);
       if (!mounted) return;
@@ -872,7 +933,7 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
 
         setState(() => _message = 'Finalizing speaker profile...');
         final enrollmentJson = await doneCompleter.future.timeout(
-          const Duration(seconds: 60),
+          const Duration(seconds: 30), // as RN onboarding.ts FINALIZE_TIMEOUT_MS
         );
         await controller.setEnrollmentJson(enrollmentJson);
         await controller.destroy();
@@ -1091,6 +1152,7 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
     if (!wakewordStarted) {
       throw StateError('Wake-word detection failed to start.');
     }
+    await _startBackgroundListening(wakeword);
     if (!mounted) {
       await wakeword.stopKeywordDetection(_wakewordInstanceId);
       return;
@@ -1108,19 +1170,39 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
     _log('Wake-word detection resumed after Speech.initAll');
   }
 
+  /// Background listening (as the React Native car agent 1.0.3, Android): Android mutes the microphone a few seconds after the app
+  /// leaves the screen unless a microphone foreground service runs (its notification shows it). The wake word library's service is
+  /// started once, here, while the app is in the foreground with the microphone permission (Android only allows it then); "Hey
+  /// DaVoice" then works after Home and with the screen off. Swiping the app away closes it (manifest stopWithTask +
+  /// CloseOnSwipeService). iOS: the "audio" background mode, nothing to start.
+  bool _backgroundListeningStarted = false;
+  Future<void> _startBackgroundListening(KeyWordFlutterPC wakeword) async {
+    if (!Platform.isAndroid || _backgroundListeningStarted) return;
+    try {
+      await wakeword.startForegroundService();
+      _backgroundListeningStarted = true;
+      _log('[WakeWord] microphone foreground service started (background listening)');
+    } catch (error) {
+      _log('[WakeWord] could not start the microphone foreground service (listening stays foreground-only): $error');
+    }
+  }
+
   Future<void> _initializeSpeech(String? enrollmentJsonPath) async {
     if (!mounted) return;
     setState(() => _message = 'Initializing speech engine...');
     _appliedTtsVoice = null;
     final language = currentAppLanguage;
-    Future<void> init() => _speech.initAll(
+    // As RN SPEECH_INIT_TIMEOUT_MS: a speech start-up that never answers fails the set-up (Retry) instead of hanging.
+    Future<void> init() => _speech
+        .initAll(
           DavoiceInitAllOptions(
             locale: appLanguageInfo(language).sttLocale,
             model: _selectedTtsModel,
             onboardingJsonPath: enrollmentJsonPath,
             speakerId: _svSpeakerId,
           ),
-        );
+        )
+        .timeout(_speechInitTimeout, onTimeout: () => throw StateError('Speech initialization timed out.'));
     try {
       await init();
     } catch (error) {
@@ -1133,6 +1215,15 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
     if (!mounted) {
       await _speech.destroyAll();
       return;
+    }
+    try {
+      final gate = await _speech.setSpeakerGateTiming(
+        hangoverMs: _sttSpeakerGateHangoverMs,
+        decisionIntervalMs: _sttSpeakerGateDecisionIntervalMs,
+      );
+      _log('[SV] STT speaker gate timing ${jsonEncode(gate)}');
+    } catch (error) {
+      _log('[SV] setSpeakerGateTiming failed (library defaults kept): $error');
     }
     _loadedTtsModel = _selectedTtsModel;
     final availableVoices = await _speech.getAllVoices();
@@ -1161,6 +1252,7 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
   }
 
   Future<void> _finishSpeakerVerification() async {
+    var setupDone = false;
     await _runBusy(() async {
       var enrollment = _enrollmentJsonPath;
       // Enroll the speaker into the already-running wake word and STT (live
@@ -1180,11 +1272,40 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
       await _prepareSpeechStep();
       if (!mounted) return;
       setState(() {
-        _wakeWordArmed = true;
         _stage = _Stage.home;
-        _message = 'Say the wake word "Hey DaVoice" to continue.';
+        _message = 'Preparing chat mode...';
       });
+      setupDone = true;
     });
+    if (setupDone && mounted) await _openCarConversation();
+  }
+
+  /// Setup done: the car screen opens at once and waits for the wake word there (2026-12-08, user: no wake-word screen before the
+  /// conversation; as the React Native car agent's openCarConversation). The same path as the first wake word, without its
+  /// recording or the "detected" message; the wake word is paused here as that path pauses it, and the conversation arms it again
+  /// (_conversation.enter, the wake-word mode). Back from the car screen still goes to the wake-word screen.
+  Future<void> _openCarConversation() async {
+    if (_conversation.active || _isHandlingWakeWord) return;
+    _isHandlingWakeWord = true;
+    _wakeWordArmed = false;
+    _isFirstWakeWordCallback = false;
+    _wakePrefixPending = false;
+    try {
+      try {
+        await _pauseWakeWordDetection();
+      } catch (error) {
+        _log('[CarScreen] pauseDetection before the car screen failed (ignored): $error');
+      }
+      _appModeChoice = _AppModeChoice.localAiChat;
+      await _switchLocalDemo('car', false);
+      if (!mounted) return;
+      await _continueAfterWakeWordModeChoice(_lastWakeWord);
+    } catch (error) {
+      _log('[CarScreen] opening the car screen failed: $error');
+      if (mounted) setState(() => _message = 'Wake-word session failed: $error');
+    } finally {
+      _isHandlingWakeWord = false;
+    }
   }
 
   /// Live speaker verification: enrolls [enrollmentJsonPath] as the app's
@@ -1429,7 +1550,8 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
     unawaited(_localLlm.store.selectedModel().then((model) {
       if (isLatest()) setState(() => _localModelName = model.displayName);
     }));
-    unawaited(_calories.load());
+    // only the calories demo has the skill (the car agent's pack has none; RN's car agent has no calorie log)
+    if (currentLocalDemo == 'calories') unawaited(_calories.load());
     _loadMcpTools()
         .then((_) async {
           // The car demo's tools in the wording the model was trained with; the calories demo has none (its skill is in its pack).
@@ -1532,6 +1654,29 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
         setState(() {
           _aiChatResponse = reply;
         });
+        await _speakWhileSpeechPaused(reply, speakerId: _speakerId, speed: _speakerSpeed);
+        return;
+      }
+      // The weather (car/weather.dart): MET Norway, answered by the app; the model never sees it. A filler while it is fetched, then
+      // the answer (as the React Native car agent).
+      final weatherAsk = detectWeatherQuestion(userText, currentAppLanguage);
+      if (weatherAsk != null) {
+        _log('[AIChat][WEATHER] "$userText" -> ${jsonEncode(weatherAsk.toJson())}');
+        setState(() {
+          _aiChatResponse = '';
+          _partialTranscript = '';
+        });
+        final filler = _speakWhileSpeechPaused(weatherFiller(currentAppLanguage), speakerId: _speakerId, speed: _speakerSpeed);
+        final reply = await answerWeather(weatherAsk, currentAppLanguage, destination: car.state.destination);
+        if (!_isSpeechUiEpochCurrent(epoch)) return;
+        // the text as soon as it is known, the voice after the filler (text ahead of voice, as RN)
+        noteCarSpoken(reply);
+        _chatHistory.add({'role': 'model', 'text': reply});
+        setState(() {
+          _aiChatResponse = reply;
+        });
+        await filler;
+        if (!_isSpeechUiEpochCurrent(epoch)) return;
         await _speakWhileSpeechPaused(reply, speakerId: _speakerId, speed: _speakerSpeed);
         return;
       }
@@ -1656,12 +1801,14 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
           }
         }, onEvent: (event) {
           if (!_isSpeechUiEpochCurrent(epoch)) return;
-          if (event.type == 'filler') {
+          if (event.type == 'filler' && event.json['reason'] == 'remote' && !RemoteAssistant.answersOnline) {
+            // No remote model set up: the reply itself says so; no "let me check" first (as the React Native car agent).
+          } else if (event.type == 'filler') {
             spoke = true;
             speakSentence(event.text);
           } else if (event.type == 'status' && event.json['status'] == 'searching') {
             setState(() => _message = 'Searching the web...');
-          } else if (event.type == 'status' && event.json['status'] == 'remote') {
+          } else if (event.type == 'status' && event.json['status'] == 'remote' && RemoteAssistant.answersOnline) {
             setState(() => _message = 'Asking the online assistant...');
           } else if (event.type == 'webSearch') {
             setState(() {
@@ -1761,6 +1908,16 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
         _stage != _Stage.home) {
       return;
     }
+    // The same words right after the microphone came back are the recognizer repeating the last request, not the driver: dropped.
+    // Said again later, they are a new request (as the React Native car agent's SAME_WORDS_ECHO_MS; the words are sent after the
+    // end-of-speech silence, so that silence is part of the window).
+    final sinceMic = DateTime.now().difference(_micReopenedAt).inMilliseconds;
+    if (cleaned == _lastSubmittedText && sinceMic < _conversationSettings.endOfSpeechMs + _sameWordsEchoMs) {
+      _log('[AIChat] dropped (the same words $sinceMic ms after the reply): "$cleaned"');
+      setState(() => _message = 'Same transcript received again. Waiting for a new phrase.');
+      return;
+    }
+    _lastSubmittedText = cleaned;
     if (_isLocalAIChat) return _answerWithLocalModel(cleaned);
     final now = DateTime.now();
     if (_geminiBlockedUntil != null && now.isBefore(_geminiBlockedUntil!)) {
@@ -1978,7 +2135,8 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
 
   int _beginSpeechUiEpoch() {
     _speechUiEpoch += 1;
-    _suppressSpeechResults = false;
+    _suppressAndroidPartialsTimer?.cancel();
+    _suppressAndroidPartials = false;
     _activeGeminiClient?.close(force: true);
     _activeGeminiClient = null;
     if (_localGenerationActive) {
@@ -2039,7 +2197,7 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
         !(_isFullAIChatMode || _speechEchoSessionActive)) {
       return;
     }
-    _suppressSpeechResults = true;
+    _beginAndroidPartialsGuard();
     try {
       await _speech.unPauseSpeechRecognition(-1, preFetchMs: preFetchMs);
       await Future<void>.delayed(settleDelay);
@@ -2060,8 +2218,20 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
         );
       }
     } finally {
-      if (_isSpeechUiEpochCurrent(epoch)) _suppressSpeechResults = false;
+      if (_isSpeechUiEpochCurrent(epoch)) _endAndroidPartialsGuard();
     }
+  }
+
+  void _beginAndroidPartialsGuard() {
+    if (!Platform.isAndroid) return;
+    _suppressAndroidPartialsTimer?.cancel();
+    _suppressAndroidPartials = true;
+  }
+
+  void _endAndroidPartialsGuard() {
+    if (!Platform.isAndroid) return;
+    _suppressAndroidPartialsTimer?.cancel();
+    _suppressAndroidPartialsTimer = Timer(const Duration(milliseconds: 400), () => _suppressAndroidPartials = false);
   }
 
   /// The controller's openMic: a fresh transcript, then the recognizer (quietly while the agent still talks).
@@ -2069,8 +2239,14 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
     _speechSilenceTimer?.cancel();
     _lastTranscript = '';
     if (_conversation.duplexOpen) {
-      // interrupt mode: under the reply; the status line keeps saying the reply
-      await _speech.unPauseSpeechRecognition(-1, preFetchMs: preFetchMs);
+      // interrupt mode: under the reply; the status line keeps saying the reply (Android: the same partials guard as RN's quiet restart)
+      _beginAndroidPartialsGuard();
+      try {
+        await _speech.unPauseSpeechRecognition(-1, preFetchMs: preFetchMs);
+        if (Platform.isAndroid) await Future<void>.delayed(const Duration(milliseconds: 300));
+      } finally {
+        _endAndroidPartialsGuard();
+      }
       return;
     }
     await _resumeSpeechAfterTts(const Duration(milliseconds: 300), preFetchMs);
@@ -2078,6 +2254,7 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
 
   /// A request ended: the conversation mode decides what's next (listen again, or back to the wake word).
   Future<void> _reopenAfterReply() async {
+    _micReopenedAt = DateTime.now();
     if (_conversation.phase == ConversationPhase.busy) {
       _conversation.replyFinished(_spokenThisTurn);
       await _conversation.idle();
@@ -2156,9 +2333,10 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
     });
   }
 
-  void _scheduleAIChatTimeout() {
+  /// The end-of-speech timer, timed on [forText] (the transcript as it is now; as RN's silenceAfter(merged)).
+  void _scheduleAIChatTimeout([String? forText]) {
     _speechSilenceTimer?.cancel();
-    _speechSilenceTimer = Timer(_silenceAfter(_lastTranscript), () {
+    _speechSilenceTimer = Timer(_silenceAfter(forText ?? _lastTranscript), () {
       final text = _lastTranscript.trim();
       if (text.isEmpty || _isAIChatLoading || !_isFullAIChatMode) return;
       unawaited(_answerLikeVoiceAssistant(text));
@@ -2270,10 +2448,43 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
 
     final requested = await Permission.microphone.request();
     _log('Microphone permission requested=$requested');
+    if (requested.isPermanentlyDenied && Platform.isAndroid && mounted) {
+      // "Don't ask again" (as RN ensureMicPermission): only the phone's settings can allow it now
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Microphone permission required'),
+          content: const Text('Please enable microphone permission in Settings.'),
+          actions: [
+            TextButton(
+              onPressed: () {
+                Navigator.of(dialogContext).pop();
+                unawaited(openAppSettings());
+              },
+              child: const Text('Open Settings'),
+            ),
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Cancel')),
+          ],
+        ),
+      );
+    }
     if (!requested.isGranted) {
       throw StateError(
         'Microphone permission was not granted. Speaker verification, wake word, and speech recognition cannot use the microphone.',
       );
+    }
+  }
+
+  /// Background listening (as the React Native car agent 1.0.3, Android): the wake word library starts its microphone foreground
+  /// service with the first detector, so "Hey DaVoice" works after Home and with the screen off; Android 13+ hides the service's
+  /// notification without this permission (the service still runs). Never required.
+  Future<void> _ensureNotificationPermission() async {
+    if (!Platform.isAndroid) return;
+    try {
+      final status = await Permission.notification.request();
+      _log('Notification permission (background listening) $status');
+    } catch (error) {
+      _log('Notification permission request failed (ignored): $error');
     }
   }
 
@@ -2284,11 +2495,8 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
 
     final requested = await Permission.speech.request();
     _log('iOS speech recognition permission requested=$requested');
-    if (!requested.isGranted) {
-      throw StateError(
-        'iOS Speech Recognition permission was not granted. Transcription cannot run.',
-      );
-    }
+    // As RN: set-up continues without it (the wake word still works; recognition stays silent until it is allowed in Settings).
+    if (!requested.isGranted) _log('iOS speech recognition permission not granted; continuing');
   }
 
   Future<_SVStepResult> _waitForNextSVStep(
@@ -2808,10 +3016,25 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
     return Scaffold(
       backgroundColor: C.bg,
       resizeToAvoidBottomInset: true,
-      body: AnimatedSwitcher(
-        duration: const Duration(milliseconds: 200),
-        child: KeyedSubtree(key: ValueKey(_stage), child: _buildStage(context)),
+      body: _withSettingsGear(
+        AnimatedSwitcher(
+          duration: const Duration(milliseconds: 200),
+          child: KeyedSubtree(key: ValueKey(_stage), child: _buildStage(context)),
+        ),
       ),
+    );
+  }
+
+  /// The settings gear on the setup screens (as the React Native car agent's WithSettingsGear): not on the car screen (its own gear),
+  /// the speaker check or voice cloning.
+  Widget _withSettingsGear(Widget screen) {
+    final carScreen = _stage == _Stage.home && _isFullAIChatMode;
+    if (carScreen || _stage == _Stage.svStatus || _stage == _Stage.voiceClone) return screen;
+    return WithSettingsGear(
+      value: _conversationSettings,
+      onChanged: (next) => _applyConversationSettings(next, save: true, audio: true),
+      wakePhrase: 'Hey DaVoice',
+      child: screen,
     );
   }
 
@@ -2935,7 +3158,9 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
     switch (_stage) {
       case _Stage.language:
         final languages = [
-          for (final l in appLanguageInfos.where((l) => !l.hidden))
+          // 2026-12-01 (as the React Native car agent): English and Brazilian Portuguese only; the list's last tile tells how to ask
+          // DaVoice for another language (redesign/other_languages.dart).
+          for (final l in appLanguageInfos.where((l) => !l.hidden && offeredLanguages.contains(l.id)))
             HoodLanguage(
               id: l.id,
               code: l.id.toUpperCase(),
@@ -3139,7 +3364,7 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> {
         _aiChatResponse = '';
         _wakeWordArmed = true;
         _stage = _Stage.home;
-        _message = 'Say the wake word "Hey DaVoice" to continue.';
+        _message = 'Say the wake word to talk to the car agent.'; // as RN goBackToModeSelection
       });
     } finally {
       _isSwitchingMode = false;

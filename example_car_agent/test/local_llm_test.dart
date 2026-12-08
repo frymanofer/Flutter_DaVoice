@@ -94,6 +94,16 @@ class FakeLlm extends FlutterDavoiceLlmPlatform with MockPlatformInterfaceMixin 
 void main() {
   final chatml = presetById('chatml').template;
 
+  test('splitCompletedSentences: a period inside a number or a domain is no sentence end (as the RN splitter)', () {
+    expect(splitCompletedSentences('Set to 22.5 degrees. Done').completed, ['Set to 22.5 degrees.']);
+    expect(splitCompletedSentences('Visit DaVoice.io today. Ok').completed, ['Visit DaVoice.io today.']);
+    // the stream so far ends at a period: wait, it may be "22.5"
+    final tail = splitCompletedSentences('It is 22.');
+    expect(tail.completed, isEmpty);
+    expect(tail.remainder, 'It is 22.');
+    expect(splitCompletedSentences('Okay! Done? Yes.').completed, ['Okay!', 'Done?']);
+  });
+
   test('splitCompletedSentences keeps the unfinished tail', () {
     final split = splitCompletedSentences('Hello there. How are "you?" I am');
     expect(split.completed, ['Hello there.', 'How are "you?"']);

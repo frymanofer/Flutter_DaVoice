@@ -74,7 +74,7 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('a language that is not built in opens the download screen; Back returns to the languages', (tester) async {
+  testWidgets('English and Brazilian Portuguese only; "Other languages" tells how to contact DaVoice', (tester) async {
     rootBundle.clear();
     tester.view.physicalSize = const Size(390, 2400);
     tester.view.devicePixelRatio = 1;
@@ -82,22 +82,28 @@ void main() {
     addTearDown(tester.view.resetDevicePixelRatio);
     await tester.pumpWidget(const DavoiceExampleApp());
     await tester.pump();
-    expect(find.textContaining(' MB'), findsWidgets, reason: 'download sizes on the languages that are not built in');
-    expect(find.text('EL • Ελληνικά', findRichText: true), findsOneWidget);
-    await tester.tap(find.text('FR • Français', findRichText: true));
-    await tester.pump();
-    await tester.tap(find.textContaining('Install Français'));
-    for (var i = 0; i < 20; i++) {
-      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
-      await tester.pump(const Duration(milliseconds: 50));
+    // 2026-12-01 (as the React Native car agent): the car agent is tuned for these two; any other language: contact DaVoice
+    expect(find.text('EN • English', findRichText: true), findsOneWidget);
+    expect(find.text('PT-BR • Português', findRichText: true), findsOneWidget);
+    expect(find.text('FR • Français', findRichText: true), findsNothing);
+    expect(find.text('EL • Ελληνικά', findRichText: true), findsNothing);
+    expect(find.text('2 LANGUAGES'), findsOneWidget);
+    await tester.ensureVisible(find.byKey(const ValueKey('language:other')));
+    await tester.tap(find.byKey(const ValueKey('language:other')));
+    // the screen animates for ever: fixed pumps, no pumpAndSettle
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
     }
-    expect(find.text('INSTALLING LANGUAGE PACK'), findsOneWidget);
-    // Tests have no network (HTTP 400): the failure is shown with Retry and Cancel, and the language is not chosen.
-    expect(find.text('Retry'), findsOneWidget);
-    expect(currentAppLanguage, 'en');
-    await tester.tap(find.text('Cancel'));
-    await tester.pump();
+    expect(find.text('info@davoice.io'), findsOneWidget);
+    expect(find.text('Send email'), findsOneWidget);
+    expect(find.text('Copy address'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.text('info@davoice.io'), findsNothing);
     expect(find.text('CHOOSE YOUR LANGUAGE'), findsOneWidget);
+    expect(currentAppLanguage, 'en');
     await tester.pumpWidget(const SizedBox());
   });
 }

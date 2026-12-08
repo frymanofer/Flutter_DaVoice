@@ -200,24 +200,15 @@ class LocalLlmModelConfig {
       };
 }
 
-const localLlmQwen25_1_5b = 'qwen2.5-1.5b-instruct';
-// The same built-in DaVoice models as the RN example (src/local_llm/constants.ts, 2026-11-10).
-// The latest models (2026-11-12, user: every app uses the latest): the Personal Agent (ft7f2_it900) for the calories demo and the
-// Automotive Agent (g3c_it3639) for the car demo. Older Automotive entries (ft7c, ft7e, ft7f2, r4b, r8d) were removed (a phone that had one
-// selected falls back to its demo's default, model_store.dart selectedModel).
-const localLlmDavoicePersonal = 'davoice-personal-agent-0.6b';
+// The same built-in models as the React Native car agent (src/local_llm/constants.ts, 2026-12-09): the two Automotive Agents. Anything
+// else (the Personal Agent, the experimental Automotive candidates, Gemma, Qwen2.5) was removed as in RN; a phone that had one selected
+// falls back to the demo's default (model_store.dart selectedModel). Custom models (a URL) can still be added in the model picker.
 // Automotive Agent g3c_it3639: the car demo's default from 2026-11-17 to 2026-12-01 (kept listed for a rollback).
 const localLlmDavoiceAutomotiveG3c = 'davoice-automotive-agent-0.6b-g3c-it3639';
 // Automotive Agent g12w_it1 (round 23): the car demo's default since 2026-12-01 (as the RN example). Needs flutter_davoice_llm 0.0.19.
 const localLlmDavoiceAutomotiveG12w = 'davoice-automotive-agent-0.6b-g12w-it1';
-// EXPERIMENTAL Automotive Agent candidates (2026-11-11; C3 preferred, A fallback; NOT defaults; files sideloaded for the in-app test).
-const localLlmDavoiceAutomotiveC3Exp = 'davoice-automotive-agent-0.6b-c3-auto3-h3-it300-experimental';
-const localLlmDavoiceAutomotiveAExp = 'davoice-automotive-agent-0.6b-a-auto1-h3-it1050-experimental';
 
 const _r2 = 'https://pub-27f94b1602c647ab95a601086cf52820.r2.dev/agent-llm';
-const _it900File = 'davoice-agent-qwen3-0.6b-vw-ft7f2-it900-q4_0.gguf';
-const _it900Url = '$_r2/ft7f2_it900-q4_0.gguf';
-const _it900Sha = '2826a24b9391a40c2933370a15deb342d530ddee904687c649a898738bdbcf6b';
 
 /// The command scope's extra car words for the trunk and the steering wheel heater (as the RN example's CAR_TRUNK_DOMAIN_WORDS; core
 /// std::regex, ECMAScript + icase).
@@ -230,22 +221,6 @@ const carTrunkDomainWords = [
 
 /// Same built-in models as the RN example.
 final builtinLocalLlmModels = [
-  // The calories demo's model: calories, memory, notes, developer tools, handoff (no car tools in that demo): ft7f2_it900.
-  LocalLlmModelConfig(
-    id: localLlmDavoicePersonal,
-    displayName: 'DaVoice Personal Agent 0.6B',
-    filename: _it900File,
-    url: _it900Url,
-    contextSize: 8192,
-    chatTemplate: presetById('qwen3').template,
-    sizeBytes: 381565920,
-    sha256: _it900Sha,
-    remoteAssistant: true,
-    usesRouter: false,
-    modelTools: true,
-    temperature: 0,
-    callGuards: 'correct',
-  ),
   // Automotive Agent g3c_it3639: the car demo's DEFAULT since 2026-11-17 (as the RN example). R2 upload
   // verified 2026-11-17 (HTTP 200, size + sha256 of the full download). Exactly one model is loaded; never an automatic fallback.
   LocalLlmModelConfig(
@@ -341,83 +316,6 @@ final builtinLocalLlmModels = [
       ),
     },
   ),
-  // EXPERIMENTAL Automotive Agent C3 / A (as the RN example's constants.ts): not hosted (url empty), sideloaded for the in-app test.
-  LocalLlmModelConfig(
-    id: localLlmDavoiceAutomotiveC3Exp,
-    displayName: 'DaVoice Automotive Agent 0.6B (C3, EXPERIMENTAL)',
-    filename: 'davoice-automotive-qwen3-0.6b-auto3-h3-it300-q4_0.gguf',
-    url: '',
-    contextSize: 8192,
-    chatTemplate: presetById('qwen3').template,
-    sizeBytes: 381565920,
-    sha256: '2fa0cbf7d0c1d258d8f218a228685efdff2ae5ecce2cdd899908ab3b805e7b1d',
-    remoteAssistant: true,
-    usesRouter: false,
-    modelTools: true,
-    temperature: 0,
-    relevantMemory: false,
-    toolWording: 'h3',
-    callGuards: 'correct',
-    historyAsRun: true,
-    guidedToolCalls: true,
-  ),
-  LocalLlmModelConfig(
-    id: localLlmDavoiceAutomotiveAExp,
-    displayName: 'DaVoice Automotive Agent 0.6B (A, EXPERIMENTAL)',
-    filename: 'davoice-automotive-qwen3-0.6b-auto1-h3-it1050-q4_0.gguf',
-    url: '',
-    contextSize: 8192,
-    chatTemplate: presetById('qwen3').template,
-    sizeBytes: 381565920,
-    sha256: '008bb5ca2efaf184f1b510f0a348a4542a11388b9b5a7148636a62c9275ac598',
-    remoteAssistant: true,
-    usesRouter: false,
-    modelTools: true,
-    temperature: 0,
-    relevantMemory: false,
-    toolWording: 'h3',
-    callGuards: 'correct',
-    historyAsRun: true,
-    guidedToolCalls: true,
-  ),
-  LocalLlmModelConfig(
-    id: 'gemma-3n-e2b-it',
-    displayName: 'Gemma 3n E2B',
-    filename: 'gemma-3n-E2B-it-Q4_K_M.gguf',
-    url: 'https://huggingface.co/unsloth/gemma-3n-E2B-it-GGUF/resolve/main/gemma-3n-E2B-it-Q4_K_M.gguf',
-    contextSize: 16384,
-    chatTemplate: presetById('gemma').template,
-    sizeBytes: 3030000000,
-  ),
-  LocalLlmModelConfig(
-    id: 'gemma-3n-e4b-it',
-    displayName: 'Gemma 3n E4B',
-    filename: 'gemma-3n-E4B-it-Q4_K_M.gguf',
-    url: 'https://huggingface.co/unsloth/gemma-3n-E4B-it-GGUF/resolve/main/gemma-3n-E4B-it-Q4_K_M.gguf',
-    contextSize: 16384,
-    chatTemplate: presetById('gemma').template,
-    sizeBytes: 4540000000,
-  ),
-  LocalLlmModelConfig(
-    id: localLlmQwen25_1_5b,
-    displayName: 'Qwen2.5 1.5B',
-    filename: 'qwen2.5-1.5b-instruct-q4_0.gguf',
-    url: 'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_0.gguf',
-    contextSize: 8192,
-    chatTemplate: presetById('chatml').template,
-    sizeBytes: 1066227232,
-  ),
-  // Better at tool calling and calorie knowledge than 1.5B, but about twice
-  // as slow on phone CPUs. Fast on iPhones with Metal (A14+).
-  LocalLlmModelConfig(
-    id: 'qwen2.5-3b-instruct',
-    displayName: 'Qwen2.5 3B',
-    filename: 'qwen2.5-3b-instruct-q4_0.gguf',
-    url: 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_0.gguf',
-    contextSize: 8192,
-    chatTemplate: presetById('chatml').template,
-    sizeBytes: 1997879712,
-  ),
 ];
 
 /// The default outside the demos' own defaults (2026-12-01: g12w, as the RN example; was the Personal Agent). Changing this switches every
@@ -426,7 +324,7 @@ const localLlmDefaultModelId = localLlmDavoiceAutomotiveG12w;
 
 /// Each Local AI Chat demo's model until the user picks another one in that demo (lib/local_llm/demo.dart). Car: g12w since 2026-12-01
 /// (rollback = localLlmDavoiceAutomotiveG3c here and in [localLlmDefaultModelId]).
-const localLlmDemoDefaultModel = {'calories': localLlmDavoicePersonal, 'car': localLlmDavoiceAutomotiveG12w};
+const localLlmDemoDefaultModel = {'calories': localLlmDavoiceAutomotiveG12w, 'car': localLlmDavoiceAutomotiveG12w};
 
 /// The car tools in the prompt: the VW Brazil demo's profile ('vw_demo') or the whole catalog ('all').
 const localLlmCarTools = 'vw_demo';
@@ -440,8 +338,8 @@ const localLlmNoRemoteMessage = noRemoteTexts;
 /// What the agent says instead of the model's "That's not available here" (the request was understood, this demo can't do it).
 const localLlmNotInDemoMessage = notInDemoTexts;
 
-/// The default before the registry recorded it (files written until 2026-11-05).
-const localLlmEarlierDefaultModelId = localLlmQwen25_1_5b;
+/// The default before the registry recorded it (as the RN example's LOCAL_LLM_EARLIER_DEFAULT_MODEL).
+const localLlmEarlierDefaultModelId = localLlmDavoiceAutomotiveG3c;
 
 /// Context size prefilled for a user-added model.
 const localLlmDefaultCustomContextSize = 4096;
