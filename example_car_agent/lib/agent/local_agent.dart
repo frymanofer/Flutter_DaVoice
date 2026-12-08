@@ -20,7 +20,9 @@ import 'remote_assistant.dart';
 // The router's sentence-embedding model (all-MiniLM-L6-v2, 25 MB): the agent
 // decides what a turn needs (web search, a calorie tool, neither) by comparing
 // the user's words with example sentences. Downloaded once; until then the
-// router compares words directly.
+// router compares words directly. Only a model that runs WITH the router needs
+// it (2026-12-08): the fine-tuned agent models (usesRouter: false) never
+// download it; see LocalAgent.ensureRouterEmbeddings, called by the LLM service.
 const _embeddingModelUrl =
     'https://pub-27f94b1602c647ab95a601086cf52820.r2.dev/agent-llm/router/all-MiniLM-L6-v2-Q8_0.gguf';
 
@@ -122,6 +124,16 @@ class LocalAgent {
   }
 
   /// The app's one agent, created on first use ([loadAgentPacks] must have run): the current demo's pack and language.
+  // The agents whose router embedding model was set up (once per agent).
+  static final Set<DavoiceAgent> _routerEmbeddingsFor = Set.identity();
+
+  /// Sets up the router's embedding model for [agent] (downloads it the first time). Call it only for a model that uses the
+  /// router; once per agent, in the background (turns work meanwhile with word overlap).
+  static void ensureRouterEmbeddings(DavoiceAgent agent) {
+    if (!_routerEmbeddingsFor.add(agent)) return;
+    unawaited(getApplicationSupportDirectory().then((dir) => _setUpRouterEmbeddings(agent, dir)));
+  }
+
   static Future<DavoiceAgent> get() => _agent ??= () async {
         try {
           final dir = await getApplicationSupportDirectory();
@@ -158,7 +170,6 @@ class LocalAgent {
             if (request['type'] == 'authorizeTool') return {'authorized': _isToolAuthorized(request)};
             throw StateError('The app does not answer "${request['type']}" requests.');
           });
-          unawaited(_setUpRouterEmbeddings(agent, dir)); // in the background: turns work meanwhile
           return agent;
         } catch (_) {
           _agent = null; // retry on next use

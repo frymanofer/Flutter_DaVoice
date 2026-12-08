@@ -122,6 +122,8 @@ class LocalLlmService {
       });
     }
     await _chatTemplateSet;
+    // The router's embedding model (25 MB) only for a model that runs with the router (not the fine-tuned agent models).
+    if (model.usesRouter) LocalAgent.ensureRouterEmbeddings(agent);
     // the car's results carry their undo only when the agent uses it (an older core would show it to the model)
     carUndoResults = model.undo;
     // The car's steering-wheel side (core 2026-11-13, Q4; older cores ignore it): "o banco da direita" is the passenger in a left-hand-drive
