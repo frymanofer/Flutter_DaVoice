@@ -92,7 +92,7 @@ void main() {
           await tester.pump(const Duration(milliseconds: 100));
         }
         expect(calls, contains('speech.initAll'));
-        expect(find.text('Choose Your Voice'), findsNothing);
+        expect(find.text('CHOOSE YOUR VOICE'), findsNothing);
         expect(find.text('Skip narration'), findsNothing);
         init.complete();
         // Real async too: loading the cloned voices creates their folder.
@@ -102,7 +102,7 @@ void main() {
           );
           await tester.pump(const Duration(milliseconds: 100));
         }
-        expect(find.text('Choose Your Voice'), findsOneWidget);
+        expect(find.text('CHOOSE YOUR VOICE'), findsOneWidget);
         expect(find.text('Lite'), findsNothing);
         expect(find.text('Clone a new voice'), findsOneWidget);
         expect(find.text('YOUR CLONED VOICES'), findsOneWidget);
@@ -142,8 +142,8 @@ void main() {
         expect(voices, selectedVoice != 'Rich' ? ['Rich', selectedVoice] : ['Rich']);
         expect(models, [sharedModel]);
         // Speaker isolation: answer any voice.
-        expect(find.text('Skip'), findsOneWidget);
-        await tester.tap(find.text('Skip'));
+        expect(find.text('Skip — answer anyone'), findsOneWidget);
+        await tester.tap(find.text('Skip — answer anyone'));
         for (var i = 0; i < 10; i++) {
           await tester.pump(const Duration(milliseconds: 100));
         }
@@ -160,8 +160,8 @@ void main() {
         expect(wakewordPauseStopMicValues, everyElement(isFalse));
         // Setup done: the car agent opens at once (2026-12-08, as the React Native example_car_agent), no wake word screen and no
         // mode menu. Without a model in the test it stays on the agent's loading screen.
-        expect(find.text('Say'), findsNothing);
-        expect(find.text('Starting the car agent'), findsOneWidget);
+        expect(find.text('Listening for the wake word'), findsNothing);
+        expect(find.text('STARTING THE CAR AGENT'), findsOneWidget);
         Future<void> emit(String channel, Map<String, dynamic> event) async {
           messenger.handlePlatformMessage(
             channel,
@@ -188,7 +188,7 @@ void main() {
         // The wake word in the car agent wakes the conversation; still the loading screen, nothing said.
         expect(calls, isNot(contains('speech.speak')));
         expect(find.text('Type to TTS'), findsNothing);
-        expect(find.text('Starting the car agent'), findsOneWidget);
+        expect(find.text('STARTING THE CAR AGENT'), findsOneWidget);
         // nothing said after the wake word: the 8 s listening window ends, back to the wake word
         await tester.pump(const Duration(seconds: 9));
         await tester.pumpWidget(const SizedBox.shrink());

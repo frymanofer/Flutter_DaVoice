@@ -11,6 +11,7 @@ import 'car_undo.dart';
 import 'media_query.dart';
 import 'positions.dart';
 import 'speech_composer.dart';
+import 'volume_words.dart';
 
 // what the agent was given this turn (main.dart): the handlers check copied titles against it
 String _lastUserText = '';
@@ -452,6 +453,10 @@ final Map<String, _Outcome Function(_Args)> _handlers = {
           : _l('The $enF in ${_enSeat[st]} is already on $level.', '$ptF0 do banco do ${_ptSeat[st]} já está no ${_ptLevel[level] ?? level}.'));
     }
     map[st] = level;
+    // A seat heats or cools, not both: turning one on turns the other off (2026-12-09 phone: ventilation high stayed on under the
+    // heater, and the 3D seat showed blue).
+    final other = feature == 'ventilation' ? _s.seatHeater : _s.seatVentilation;
+    if (level != 'off' && other[st] != null && other[st] != 'off') other[st] = 'off';
     car.changed();
     final ptF = feature == 'ventilation' ? 'a ventilação' : 'o aquecimento';
     return _done(_l('${_words(st)} seat $enF $level', '${feature == 'ventilation' ? 'ventilação' : 'aquecimento'} do banco do ${_ptSeat[st]} ${_ptLevel[level] ?? level}'), {},
@@ -525,6 +530,13 @@ final Map<String, _Outcome Function(_Args)> _handlers = {
     var action = _str(a['action']);
     final level = a['level'];
     var volume = _s.volume;
+    // The driver's words win over a reversed up / down (2026-12-09 phone: "The volume is too high..." -> {action: "up"}, 15 -> 18).
+    final said = volumeDirection(_lastUserText);
+    if ((action == 'up' || action == 'down') && said != null && said != action) {
+      // ignore: avoid_print
+      print('[Car] set_volume: "$action" contradicts the driver\'s words ("$_lastUserText"): $said');
+      action = said;
+    }
     // A step of the user's own size ("by 5", "2 notches"; 2026-11-18: "raise the volume by two" set the volume to 2):
     //   change = the step (the agent core writes it from the user's words: execution.stepArgument in the tool definitions);
     //   "up" with a level BELOW the current volume, or "down" with one ABOVE it, cannot be a target: it is the step.

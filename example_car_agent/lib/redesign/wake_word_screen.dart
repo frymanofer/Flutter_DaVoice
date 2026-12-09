@@ -1,10 +1,22 @@
-// Screen 6 · Wake word (React Native: src/redesign/WakeWordScreen.tsx): the emblem with pulsing emerald rings, the wake phrase, chips for
-// voice / language / speaker check; or the speech-session card while a session runs.
+// Screen 6 · Wake word, "Purple Blue" (React Native: src/redesign/WakeWordPurpleBlue.tsx, from the designer's Skin Puple Blue
+// WakeWord.dc.html / screens/06_WakeWord.png): the blue emblem with pulsing rings, the wake phrase, chips for voice / language /
+// speaker check; or the speech-session card while a session runs. Values in pt on the 390 pt wide design, scaled with the screen
+// width (d).
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
-import 'chrome.dart';
 import 'theme.dart';
+
+const _kEmblemBlue = 'assets/images/redesign/DaVoice_emblem_blue.png';
+
+// The designer's colors (WakeWordPurpleBlue.tsx).
+const _button = Color(0xFF1A1F2B);
+const _buttonText = Color(0xFFD1D5DB);
+
+/// A CSS blur radius (React Native boxShadow) as a Flutter BoxShadow blurRadius (CSS: sigma = blur / 2).
+double _blur(double css) => math.max(0, (css / 2 - 0.5) / 0.57735);
 
 class WakeSession {
   const WakeSession({
@@ -42,7 +54,6 @@ const _bars = [
   12,
   4,
 ];
-const _emblemBox = 340.0;
 
 class WakeWordScreen extends StatefulWidget {
   const WakeWordScreen({
@@ -116,7 +127,7 @@ class _WakeWordScreenState extends State<WakeWordScreen>
     super.dispose();
   }
 
-  Widget _ring(double delay) => AnimatedBuilder(
+  Widget _ring(double delay, double size) => AnimatedBuilder(
     animation: _rings,
     builder: (context, _) {
       // three rings, 800 ms apart, each expanding for 2.4 s of a 4 s cycle
@@ -128,11 +139,11 @@ class _WakeWordScreenState extends State<WakeWordScreen>
         child: Transform.scale(
           scale: 0.75 + 0.7 * v,
           child: Container(
-            width: _emblemBox - 80,
-            height: _emblemBox - 80,
+            width: size,
+            height: size,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: const Color(0xB334D399), width: 2),
+              border: Border.all(color: tint(0.7), width: 2),
             ),
           ),
         ),
@@ -140,10 +151,28 @@ class _WakeWordScreenState extends State<WakeWordScreen>
     },
   );
 
+  Widget _chip(String text, double Function(double) d, {bool on = false}) => Container(
+    height: d(32),
+    padding: EdgeInsets.symmetric(horizontal: d(12)),
+    decoration: BoxDecoration(
+      borderRadius: BorderRadius.circular(d(16)),
+      border: Border.all(color: on ? tint(0.5) : C.border),
+      color: on ? const Color(0x1F4C6FE0) : const Color(0xFF171C29),
+    ),
+    child: Center(
+      widthFactor: 1,
+      child: Text(text, maxLines: 1, style: inter(d(12), FontWeight.w400, on ? C.mint : _buttonText)),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final sb = MediaQuery.of(context).padding.top;
+    final media = MediaQuery.of(context);
+    final sb = media.padding.top;
+    final width = media.size.width;
+    double d(double v) => v * width / kDesignWidth;
     final p = widget;
+    final box = d(340);
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: SystemUiOverlayStyle.light.copyWith(
         statusBarColor: Colors.transparent,
@@ -151,46 +180,44 @@ class _WakeWordScreenState extends State<WakeWordScreen>
       child: Material(
         color: C.bg,
         child: Container(
+          // radial-gradient(circle at 50% 40%, #161D33 0%, #0C0F14 60%): the circle reaches the farthest corner
           decoration: const BoxDecoration(
             gradient: RadialGradient(
               center: Alignment(0, -0.2),
-              radius: 1.0,
-              colors: [Color(0xFF0C1512), Color(0xFF040605)],
+              radius: 1.39,
+              colors: [Color(0xFF161D33), C.bg],
               stops: [0, 0.6],
             ),
           ),
           child: Stack(
             children: [
-              const Positioned.fill(child: CarbonFill(faint: true)),
+              // faint 45° lines
+              const Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _LinesPainter()))),
               Column(
                 children: [
                   Padding(
-                    padding: EdgeInsets.fromLTRB(12, sb + 12, 12, 0),
+                    padding: EdgeInsets.fromLTRB(d(16), sb + d(16), d(16), 0),
                     child: SizedBox(
                       height: 44,
-                      child: Stack(
-                        children: [
-                          Center(
-                            child: Text(
-                              'STEP 4 OF 5',
-                              style: inter(
-                                11,
-                                FontWeight.w700,
-                                C.mint,
-                                letterSpacing: 11 * 0.18,
-                              ),
-                            ),
+                      child: Center(
+                        child: Text(
+                          'STEP 4 OF 5',
+                          style: inter(
+                            d(11),
+                            FontWeight.w700,
+                            C.mint,
+                            letterSpacing: d(11) * 0.18,
                           ),
-                        ],
+                        ),
                       ),
                     ),
                   ),
                   if (p.session != null)
                     Container(
-                      margin: const EdgeInsets.fromLTRB(16, 40, 16, 0),
-                      padding: const EdgeInsets.all(18),
+                      margin: EdgeInsets.fromLTRB(d(16), d(40), d(16), 0),
+                      padding: EdgeInsets.all(d(18)),
                       decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(16),
+                        borderRadius: BorderRadius.circular(d(16)),
                         border: Border.all(color: C.controlBorder, width: 1.5),
                         color: C.messageCard,
                         boxShadow: kLift,
@@ -201,14 +228,14 @@ class _WakeWordScreenState extends State<WakeWordScreen>
                           Text(
                             p.session!.title,
                             textAlign: TextAlign.center,
-                            style: inter(22, FontWeight.w700, C.text),
+                            style: inter(d(22), FontWeight.w700, C.text),
                           ),
                           for (final (label, value) in p.session!.rows) ...[
-                            const SizedBox(height: 14),
+                            SizedBox(height: d(14)),
                             Text(
                               label.toUpperCase(),
                               style: inter(
-                                11,
+                                d(11),
                                 FontWeight.w600,
                                 C.text2,
                                 letterSpacing: 1,
@@ -218,10 +245,10 @@ class _WakeWordScreenState extends State<WakeWordScreen>
                             Text(
                               value,
                               style: inter(
-                                15,
+                                d(15),
                                 FontWeight.w500,
                                 C.text,
-                                height: 21,
+                                height: d(21),
                               ),
                             ),
                           ],
@@ -229,48 +256,47 @@ class _WakeWordScreenState extends State<WakeWordScreen>
                       ),
                     )
                   else ...[
+                    SizedBox(height: d(24)),
                     SizedBox(
-                      width: _emblemBox,
-                      height: _emblemBox,
+                      width: box,
+                      height: box,
                       child: Stack(
                         alignment: Alignment.center,
                         children: [
-                          _ring(0),
-                          _ring(800),
-                          _ring(1600),
+                          _ring(0, box - d(80)),
+                          _ring(800, box - d(80)),
+                          _ring(1600, box - d(80)),
                           Container(
-                            width: _emblemBox - 40,
-                            height: _emblemBox - 40,
+                            width: box - d(40),
+                            height: box - d(40),
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
-                              border: Border.all(color: C.olive),
+                              border: Border.all(color: C.tileBorder),
                             ),
                           ),
                           AnimatedContainer(
                             duration: const Duration(milliseconds: 200),
-                            width: 240,
-                            height: 240,
+                            width: d(250),
+                            height: d(250),
                             decoration: BoxDecoration(
                               shape: BoxShape.circle,
                               boxShadow: [
                                 BoxShadow(
-                                  color: p.heard
-                                      ? const Color(0xFF34D399)
-                                      : const Color(0x8C34D399),
-                                  blurRadius: p.heard ? 60 : 30,
+                                  color: p.heard ? C.mint : tint(0.55),
+                                  blurRadius: _blur(p.heard ? 60 : 30),
                                 ),
                               ],
                             ),
                             child: Image.asset(
-                              kEmblem,
-                              width: 240,
-                              height: 240,
+                              _kEmblemBlue,
+                              width: d(250),
+                              height: d(250),
                             ),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 6),
+                    SizedBox(height: d(6)),
                     FadeTransition(
                       opacity: p.listening
                           ? Tween(begin: 0.55, end: 1.0).animate(
@@ -281,24 +307,24 @@ class _WakeWordScreenState extends State<WakeWordScreen>
                             )
                           : const AlwaysStoppedAnimation(0.25),
                       child: CustomPaint(
-                        size: const Size(260, 44),
-                        painter: _BarsPainter(),
+                        size: Size(d(260), d(44)),
+                        painter: const _BarsPainter(),
                       ),
                     ),
-                    const SizedBox(height: 22),
+                    SizedBox(height: d(22)),
                     Semantics(
                       liveRegion: true,
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 28),
+                        padding: EdgeInsets.symmetric(horizontal: d(28)),
                         child: Column(
                           children: p.listening
                               ? [
                                   Text(
-                                    'Say',
+                                    'Listening for the wake word',
                                     textAlign: TextAlign.center,
-                                    style: inter(16, FontWeight.w500, C.tag),
+                                    style: inter(d(15), FontWeight.w400, C.text2),
                                   ),
-                                  const SizedBox(height: 8),
+                                  SizedBox(height: d(8)),
                                   FittedBox(
                                     fit: BoxFit.scaleDown,
                                     child: Text(
@@ -306,20 +332,26 @@ class _WakeWordScreenState extends State<WakeWordScreen>
                                       maxLines: 1,
                                       style:
                                           inter(
-                                            34,
+                                            d(34),
                                             FontWeight.w800,
                                             C.text,
-                                            height: 38,
+                                            height: d(38),
                                             letterSpacing: -0.5,
                                           ).copyWith(
-                                            shadows: const [
+                                            shadows: [
                                               Shadow(
-                                                color: Color(0x7334D399),
+                                                color: tint(0.45),
                                                 blurRadius: 18,
                                               ),
                                             ],
                                           ),
                                     ),
+                                  ),
+                                  SizedBox(height: d(8)),
+                                  Text(
+                                    'then say what you want the car to do',
+                                    textAlign: TextAlign.center,
+                                    style: inter(d(14), FontWeight.w400, C.text2),
                                   ),
                                 ]
                               : [
@@ -327,50 +359,67 @@ class _WakeWordScreenState extends State<WakeWordScreen>
                                     p.message,
                                     textAlign: TextAlign.center,
                                     style: inter(
-                                      22,
+                                      d(22),
                                       FontWeight.w700,
                                       Colors.white,
-                                      height: 28,
+                                      height: d(28),
                                     ),
                                   ),
                                 ],
                         ),
                       ),
                     ),
+                    SizedBox(height: d(24)),
+                    Padding(
+                      padding: EdgeInsets.symmetric(horizontal: d(12)),
+                      child: Wrap(
+                        alignment: WrapAlignment.center,
+                        spacing: d(8),
+                        runSpacing: d(8),
+                        children: [
+                          if (p.voice.isNotEmpty) _chip('Voice · ${p.voice}', d),
+                          if (p.language.isNotEmpty) _chip(p.language, d),
+                          _chip(p.driverOnly ? 'Driver only' : 'Anyone', d, on: p.driverOnly),
+                        ],
+                      ),
+                    ),
                   ],
                 ],
               ),
               Positioned(
-                left: 16,
-                right: 16,
-                bottom: 24 + MediaQuery.of(context).padding.bottom,
+                left: d(16),
+                right: d(16),
+                bottom: d(24) + media.padding.bottom,
                 child: Row(
                   children: [
                     if (p.session?.onBack != null)
                       Expanded(
-                        child: SecondaryButton(
+                        child: _Button(
                           label: 'Back',
-                          onPressed: p.session!.onBack,
+                          onPressed: p.session!.onBack!,
+                          d: d,
                         ),
                       ),
                     if (p.session?.onBack != null &&
                         p.session?.onContinue != null)
-                      const SizedBox(width: 10),
+                      SizedBox(width: d(10)),
                     if (p.session?.onContinue != null)
                       Expanded(
                         flex: 2,
-                        child: SecondaryButton(
+                        child: _Button(
                           label: 'Continue',
-                          onPressed: p.session!.onContinue,
+                          onPressed: p.session!.onContinue!,
+                          d: d,
                         ),
                       ),
                     if (p.session == null &&
                         p.listening &&
                         p.onSimulateWakeWord != null)
                       Expanded(
-                        child: SecondaryButton(
+                        child: _Button(
                           label: 'Start without the wake word',
-                          onPressed: p.onSimulateWakeWord,
+                          onPressed: p.onSimulateWakeWord!,
+                          d: d,
                         ),
                       ),
                   ],
@@ -384,9 +433,69 @@ class _WakeWordScreenState extends State<WakeWordScreen>
   }
 }
 
-class _BarsPainter extends CustomPainter {
+/// The screen's quiet button (WakeWordPurpleBlue.tsx Button).
+class _Button extends StatelessWidget {
+  const _Button({required this.label, required this.onPressed, required this.d});
+  final String label;
+  final VoidCallback onPressed;
+  final double Function(double) d;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    button: true,
+    label: label,
+    child: GestureDetector(
+      onTap: onPressed,
+      child: Container(
+        height: d(58),
+        alignment: Alignment.center,
+        padding: EdgeInsets.symmetric(horizontal: d(12)),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(d(14)),
+          color: _button,
+          border: Border.all(color: C.tileBorder),
+        ),
+        child: Text(
+          label,
+          maxLines: 2,
+          textAlign: TextAlign.center,
+          overflow: TextOverflow.ellipsis,
+          style: inter(d(15), FontWeight.w600, _buttonText),
+        ),
+      ),
+    ),
+  );
+}
+
+/// Faint 45° lines, 3 pt wide every 7 pt (rgba(255, 255, 255, 0.018)).
+class _LinesPainter extends CustomPainter {
+  const _LinesPainter();
+
   @override
   void paint(Canvas canvas, Size size) {
+    final stripe = Paint()
+      ..color = const Color(0x05FFFFFF)
+      ..strokeWidth = 3;
+    canvas.save();
+    canvas.clipRect(Offset.zero & size);
+    final end = size.width + size.height;
+    for (double x = -size.height; x < end; x += 7 * math.sqrt2) {
+      canvas.drawLine(Offset(x, 0), Offset(x + size.height, size.height), stripe);
+    }
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_LinesPainter old) => false;
+}
+
+/// The voice bars (260 x 44 viewBox), scaled to the paint size.
+class _BarsPainter extends CustomPainter {
+  const _BarsPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.scale(size.width / 260, size.height / 44);
     final paint = Paint()
       ..color = C.mint.withValues(alpha: 0.9)
       ..strokeWidth = 3

@@ -43,7 +43,7 @@ class PrivacyPolicyLink extends StatelessWidget {
               alignment: Alignment.center,
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: const Color(0x8034D399)),
+                border: Border.all(color: tint(0.5)),
               ),
               child: Text('Open', style: inter(14, FontWeight.w600, C.mint)),
             ),

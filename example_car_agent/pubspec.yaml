@@ -31,6 +31,7 @@ dependencies:
   cryptography: ^2.7.0
   url_launcher: ^6.3.2  # the privacy policy link in the settings
   geolocator: ^14.2.0  # the weather (lib/car/weather.dart): the phone's approximate location
+  webview_flutter: ^4.14.1  # the 3D car (lib/redesign/car3d_view.dart): assets/car3d/car3d_viewer_blue.html
 
 dev_dependencies:
   integration_test:
@@ -66,6 +67,10 @@ flutter:
     - assets/images/logo.jpeg
     # The car agent's design (the React Native example_car_agent's assets/images/redesign/): the DaVoice emblem and the hood photo.
     - assets/images/redesign/
+    # The voice screen's avatars (the React Native example_car_agent's assets/images/avatars/).
+    - assets/images/avatars/
+    # The 3D car on the car screen (the React Native app's assets/car3d/car3d_viewer_blue.html: three.js, self-contained).
+    - assets/car3d/car3d_viewer_blue.html
     # Which languages' voices are built in and which are downloaded (lib/tts/language_packs.dart).
     - assets/language_packs.json
     # Only the models the app loads: the built-in languages of assets/language_packs.json ("bundled": English and pt-BR),

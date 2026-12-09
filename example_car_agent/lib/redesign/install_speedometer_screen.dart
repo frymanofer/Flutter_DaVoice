@@ -1,17 +1,19 @@
-// Screen 2 · Install, a speedometer (React Native: src/redesign/InstallSpeedometerScreen.tsx). Dial 0 -> 100 over a 270° sweep from 135°;
-// needle angle = 135 + 2.7 × pct, animated on every progress update; three steps below; cancel / retry / continue.
+// Screen 2 · Install, a speedometer (React Native: src/redesign/InstallSpeedometerScreen.tsx; the Purple Blue skin:
+// InstallPurpleBlue.tsx). Dial 0 -> 100 over a 270° sweep from 135°; needle angle = 135 + 2.7 × pct, animated on every progress
+// update; three steps below; cancel / retry / continue.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import 'purple_blue_kit.dart';
 import 'theme.dart';
 
-const _kHood = 'assets/images/redesign/hood_background_B.jpg';
-const _kHoodAspect = 996 / 572;
-
-/// Height of the hood lid (above the painted title), as a fraction of the screen width.
-const _kHoodLid = 0.52;
+// The Purple Blue designer's colors (React Native: InstallPurpleBlue.tsx).
+const _accent = Color(0xFF6E8EF5);
+const _accentLight = Color(0xFFA1B9E9);
+const _text = Color(0xFFF9FAFB);
+const _muted = Color(0xFFA3ADC6);
+const _line = Color(0xFF3A4460);
 
 // Dial geometry, in the design's 340 × 320 viewBox.
 const _vbW = 340.0;
@@ -92,291 +94,244 @@ class InstallSpeedometerScreen extends StatelessWidget {
         installed ? _StageState.done : _StageState.todo,
       ),
     ];
-    final topPad = math.max(34.0, MediaQuery.of(context).padding.top + 14);
-    return AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.light.copyWith(
-        statusBarColor: Colors.transparent,
-      ),
-      child: Material(
-        color: const Color(0xFF050807),
-        child: LayoutBuilder(
-          builder: (context, box) {
-            final width = box.maxWidth;
-            final dialW = math.min(_vbW, math.max(0.0, width - 50));
-            final k = dialW / _vbW;
-            return Stack(
+    final d = designScale(context);
+    final top = MediaQuery.paddingOf(context).top + d(34);
+    final bottom = MediaQuery.paddingOf(context).bottom;
+    final dialW = d(_vbW);
+    final k = dialW / _vbW;
+    return PbScreen(
+      margin: false,
+      child: Stack(
+        clipBehavior: Clip.hardEdge,
+        children: [
+          Positioned.fill(
+            child: Column(
               children: [
-                // Only the hood lid with the emblem: lower down, the image has language-screen text painted in.
-                Positioned(
-                  top: 0,
-                  left: 0,
-                  right: 0,
-                  height: width * _kHoodLid,
-                  child: ClipRect(
-                    child: Stack(
-                      children: [
-                        Positioned(
-                          top: 0,
-                          left: 0,
-                          width: width,
-                          height: width * _kHoodAspect,
-                          child: Image.asset(_kHood, fit: BoxFit.cover),
+                Padding(
+                  padding: EdgeInsets.fromLTRB(d(24), top, d(24), 0),
+                  child: Column(
+                    children: [
+                      Text(
+                        installed ? 'INSTALLED' : 'INSTALLING LANGUAGE PACK',
+                        textAlign: TextAlign.center,
+                        style: inter(
+                          d(11),
+                          FontWeight.w700,
+                          _accentLight,
+                          letterSpacing: d(11) * 0.22,
                         ),
-                        const Positioned.fill(
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              gradient: LinearGradient(
-                                begin: Alignment.topCenter,
-                                end: Alignment.bottomCenter,
-                                colors: [
-                                  Color(0x8C050807),
-                                  Color(0xD1050807),
-                                  Color(0xFF050807),
-                                ],
-                                stops: [0, 0.55, 1],
-                              ),
-                            ),
+                      ),
+                      SizedBox(height: d(6)),
+                      FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          name,
+                          maxLines: 1,
+                          style: inter(
+                            d(24),
+                            FontWeight.w800,
+                            _text,
+                            letterSpacing: d(24) * 0.02,
                           ),
                         ),
-                      ],
-                    ),
+                      ),
+                      SizedBox(height: d(6)),
+                      Text(
+                        '$code voice pack · $sizeMB MB',
+                        textAlign: TextAlign.center,
+                        style: inter(d(13), FontWeight.w400, _muted),
+                      ),
+                    ],
                   ),
                 ),
-                Column(
-                  children: [
-                    Padding(
-                      padding: EdgeInsets.fromLTRB(24, topPad, 24, 0),
-                      child: Column(
+                SizedBox(height: d(26)),
+                Semantics(
+                  label: '${value.round()} percent installed',
+                  child: SizedBox(
+                    width: dialW,
+                    height: _vbH * k,
+                    child: TweenAnimationBuilder<double>(
+                      tween: Tween(end: value),
+                      duration: const Duration(milliseconds: 350),
+                      curve: const Cubic(0.3, 1.25, 0.5, 1),
+                      builder: (context, v, _) => Stack(
                         children: [
-                          Text(
-                            installed
-                                ? 'INSTALLED'
-                                : 'INSTALLING LANGUAGE PACK',
-                            textAlign: TextAlign.center,
-                            style: inter(
-                              11,
-                              FontWeight.w700,
-                              C.mintLight,
-                              letterSpacing: 11 * 0.22,
+                          Positioned.fill(
+                            child: CustomPaint(
+                              painter: _DialPainter(value: value, needle: v),
                             ),
                           ),
-                          const SizedBox(height: 6),
-                          FittedBox(
-                            fit: BoxFit.scaleDown,
-                            child: Text(
-                              name,
-                              maxLines: 1,
-                              style: inter(
-                                26,
-                                FontWeight.w800,
-                                Colors.white,
-                                letterSpacing: 26 * 0.02,
-                              ),
+                          Positioned(
+                            left: 0,
+                            right: 0,
+                            top: d(216),
+                            child: Column(
+                              children: [
+                                Text(
+                                  '${value.round()}',
+                                  style:
+                                      inter(
+                                        d(46),
+                                        FontWeight.w800,
+                                        _text,
+                                        height: d(50),
+                                        letterSpacing: -d(46) * 0.02,
+                                      ).copyWith(
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                        shadows: const [
+                                          Shadow(
+                                            color: Color(0xB36E8EF5),
+                                            blurRadius: 16,
+                                          ),
+                                        ],
+                                      ),
+                                ),
+                                Text(
+                                  'KM/H',
+                                  style: inter(
+                                    d(12),
+                                    FontWeight.w700,
+                                    _accentLight,
+                                    letterSpacing: d(12) * 0.2,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '$code voice pack · $sizeMB MB',
-                            textAlign: TextAlign.center,
-                            style: inter(14, FontWeight.w500, C.tag),
                           ),
                         ],
                       ),
                     ),
-                    const SizedBox(height: 26),
-                    Semantics(
-                      label: '${value.round()} percent installed',
-                      child: SizedBox(
-                        width: dialW,
-                        height: _vbH * k,
-                        child: TweenAnimationBuilder<double>(
-                          tween: Tween(end: value),
-                          duration: const Duration(milliseconds: 350),
-                          curve: const Cubic(0.3, 1.25, 0.5, 1),
-                          builder: (context, v, _) => Stack(
+                  ),
+                ),
+                Container(
+                  width: d(358),
+                  margin: EdgeInsets.only(top: d(18)),
+                  padding: EdgeInsets.symmetric(
+                    horizontal: d(16),
+                    vertical: d(4),
+                  ),
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(d(14)),
+                    border: Border.all(
+                      color: const Color(0x594C6FE0),
+                    ), // rgba(76, 111, 224, 0.35)
+                    color: const Color(0xE60A0D16), // rgba(10, 13, 22, 0.9)
+                  ),
+                  child: Column(
+                    children: [
+                      for (var i = 0; i < stages.length; i++)
+                        Container(
+                          height: d(46),
+                          decoration: i < stages.length - 1
+                              ? const BoxDecoration(
+                                  border: Border(
+                                    bottom: BorderSide(
+                                      color: Color(0xFF1E2433),
+                                    ),
+                                  ),
+                                )
+                              : null,
+                          child: Row(
                             children: [
-                              Positioned.fill(
-                                child: CustomPaint(
-                                  painter: _DialPainter(
-                                    value: value,
-                                    needle: v,
+                              _StageDot(stages[i].$3, size: d(22)),
+                              SizedBox(width: d(12)),
+                              Expanded(
+                                child: Text(
+                                  stages[i].$1,
+                                  style: inter(
+                                    d(14),
+                                    FontWeight.w500,
+                                    stages[i].$3 == _StageState.todo
+                                        ? _muted
+                                        : _text,
                                   ),
                                 ),
                               ),
-                              Positioned(
-                                left: 0,
-                                right: 0,
-                                top: 216 * k,
-                                child: Column(
-                                  children: [
-                                    Text(
-                                      '${value.round()}',
-                                      style:
-                                          inter(
-                                            46 * k,
-                                            FontWeight.w800,
-                                            C.text,
-                                            letterSpacing: -0.9,
-                                          ).copyWith(
-                                            fontFeatures: const [
-                                              FontFeature.tabularFigures(),
-                                            ],
-                                            shadows: const [
-                                              Shadow(
-                                                color: Color(0xB334D399),
-                                                blurRadius: 16,
-                                              ),
-                                            ],
-                                          ),
+                              SizedBox(width: d(12)),
+                              Text(
+                                stages[i].$2,
+                                style: inter(d(12), FontWeight.w400, _muted)
+                                    .copyWith(
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
                                     ),
-                                    Text(
-                                      'KM/H',
-                                      style: inter(
-                                        12,
-                                        FontWeight.w700,
-                                        C.mintLight,
-                                        letterSpacing: 12 * 0.2,
-                                      ),
-                                    ),
-                                  ],
-                                ),
                               ),
                             ],
                           ),
                         ),
-                      ),
-                    ),
-                    Container(
-                      margin: const EdgeInsets.fromLTRB(16, 18, 16, 0),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: const Color(0x9910B981)),
-                        color: const Color(0xFF17211D),
-                      ),
-                      child: Column(
-                        children: [
-                          for (var i = 0; i < stages.length; i++)
-                            Container(
-                              height: 46,
-                              decoration: i < stages.length - 1
-                                  ? const BoxDecoration(
-                                      border: Border(
-                                        bottom: BorderSide(
-                                          color: Color(0xFF1A2421),
-                                        ),
-                                      ),
-                                    )
-                                  : null,
-                              child: Row(
-                                children: [
-                                  _StageDot(stages[i].$3),
-                                  const SizedBox(width: 12),
-                                  Expanded(
-                                    child: Text(
-                                      stages[i].$1,
-                                      style: inter(
-                                        14,
-                                        FontWeight.w500,
-                                        stages[i].$3 == _StageState.todo
-                                            ? C.text2
-                                            : C.text,
-                                      ),
-                                    ),
-                                  ),
-                                  Text(
-                                    stages[i].$2,
-                                    style: inter(12, FontWeight.w400, C.text2)
-                                        .copyWith(
-                                          fontFeatures: const [
-                                            FontFeature.tabularFigures(),
-                                          ],
-                                        ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    if (error != null)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-                        child: Text(
-                          error!,
-                          maxLines: 3,
-                          overflow: TextOverflow.ellipsis,
-                          textAlign: TextAlign.center,
-                          style: inter(13, FontWeight.w500, C.warning2),
-                        ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
-                Positioned(
-                  left: 16,
-                  right: 16,
-                  bottom: 24 + MediaQuery.of(context).padding.bottom,
-                  child: installed
-                      ? _PrimaryWide(
-                          label: 'Continue',
-                          arrow: true,
-                          onTap: onContinue,
-                        )
-                      : error != null
-                      ? Row(
-                          children: [
-                            Expanded(
-                              child: _SecondaryWide(
-                                label: 'Cancel',
-                                onTap: onCancel,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: _PrimaryWide(
-                                label: 'Retry',
-                                onTap: onRetry,
-                              ),
-                            ),
-                          ],
-                        )
-                      : _SecondaryWide(
-                          label: 'Cancel',
-                          onTap: onCancel,
-                        ),
-                ),
+                if (error != null)
+                  Padding(
+                    padding: EdgeInsets.fromLTRB(d(20), d(10), d(20), 0),
+                    child: Text(
+                      error!,
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: TextAlign.center,
+                      style: inter(d(13), FontWeight.w500, C.warning2),
+                    ),
+                  ),
               ],
-            );
-          },
-        ),
+            ),
+          ),
+          Positioned(
+            left: d(16),
+            right: d(16),
+            bottom: d(24) + bottom,
+            child: installed
+                ? _PrimaryWide(
+                    label: 'Ready to drive — choose a voice',
+                    arrow: true,
+                    onTap: onContinue,
+                  )
+                : error != null
+                ? Row(
+                    children: [
+                      Expanded(
+                        child: _SecondaryWide(label: 'Cancel', onTap: onCancel),
+                      ),
+                      SizedBox(width: d(12)),
+                      Expanded(
+                        child: _PrimaryWide(label: 'Retry', onTap: onRetry),
+                      ),
+                    ],
+                  )
+                : _SecondaryWide(label: 'Cancel installation', onTap: onCancel),
+          ),
+        ],
       ),
     );
   }
 }
 
 class _StageDot extends StatelessWidget {
-  const _StageDot(this.state);
+  const _StageDot(this.state, {required this.size});
   final _StageState state;
+  final double size;
   @override
   Widget build(BuildContext context) {
     final border = switch (state) {
-      _StageState.done || _StageState.active => C.mint,
+      _StageState.done || _StageState.active => _accent,
       _StageState.failed => C.warning,
-      _StageState.todo => C.olive,
+      _StageState.todo => _line,
     };
     return Container(
-      width: 22,
-      height: 22,
+      width: size,
+      height: size,
+      alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
         border: Border.all(color: border, width: 2),
-        color: state == _StageState.done ? C.mint : null,
+        // the card's color inside the ring: a Flutter shadow is drawn under the whole circle, a CSS one only outside
+        color: state == _StageState.done ? _accent : const Color(0xFF0B0E16),
         boxShadow: switch (state) {
           _StageState.active => const [
-            BoxShadow(color: Color(0xCC34D399), blurRadius: 8),
+            BoxShadow(color: Color(0xCC6E8EF5), blurRadius: 8),
           ],
           _StageState.failed => const [
             BoxShadow(color: Color(0xB3F59E0B), blurRadius: 8),
@@ -385,7 +340,12 @@ class _StageDot extends StatelessWidget {
         },
       ),
       child: state == _StageState.done
-          ? const Icon(Icons.check_rounded, size: 14, color: C.onPrimary)
+          ? PbSvg.icon(
+              'm5 12 5 5 9-10',
+              size: size * 12 / 22,
+              color: Colors.white,
+              strokeWidth: 3.5,
+            )
           : null,
     );
   }
@@ -401,47 +361,56 @@ class _PrimaryWide extends StatelessWidget {
   final VoidCallback onTap;
   final bool arrow;
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    child: GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 58,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          gradient: kPrimaryGradient,
-          border: Border.all(color: C.mintLight),
-          boxShadow: kPrimaryGlow,
-        ),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Flexible(
-              child: Text(
-                label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: inter(
-                  arrow ? 16 : 17,
-                  FontWeight.w800,
-                  C.onPrimary,
-                  letterSpacing: arrow ? 0.32 : null,
+  Widget build(BuildContext context) {
+    final d = designScale(context);
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: d(58),
+          padding: EdgeInsets.symmetric(horizontal: d(12)),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(d(14)),
+            gradient: kPrimaryGradient,
+            boxShadow: [
+              BoxShadow(
+                color: const Color(0x994C6FE0),
+                blurRadius: d(22),
+              ), // rgba(76, 111, 224, 0.6)
+            ],
+          ),
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Flexible(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: inter(
+                    d(16),
+                    FontWeight.w800,
+                    Colors.white,
+                    letterSpacing: arrow ? d(16) * 0.02 : null,
+                  ),
                 ),
               ),
-            ),
-            if (arrow) ...[
-              const SizedBox(width: 10),
-              const Icon(
-                Icons.arrow_forward_rounded,
-                size: 20,
-                color: C.onPrimary,
-              ),
+              if (arrow) ...[
+                SizedBox(width: d(10)),
+                PbSvg.icon(
+                  'M5 12h14M13 6l6 6-6 6',
+                  size: d(20),
+                  color: Colors.white,
+                  strokeWidth: 2.4,
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 class _SecondaryWide extends StatelessWidget {
@@ -449,28 +418,41 @@ class _SecondaryWide extends StatelessWidget {
   final String label;
   final VoidCallback onTap;
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    child: GestureDetector(
-      onTap: onTap,
-      child: Container(
-        height: 58,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(14),
-          border: Border.all(color: C.controlBorder, width: 1.5),
-          color: C.carbon,
+  Widget build(BuildContext context) {
+    final d = designScale(context);
+    return Semantics(
+      button: true,
+      child: GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: d(58),
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(d(14)),
+            border: Border.all(color: _line),
+            color: const Color(0xEB141A18), // rgba(20, 26, 24, 0.92)
+          ),
+          child: Text(label, style: inter(d(16), FontWeight.w600, _text)),
         ),
-        child: Text(label, style: inter(16, FontWeight.w700, Colors.white)),
       ),
-    ),
-  );
+    );
+  }
 }
 
+/// The dial, in the design's 340 × 320 viewBox scaled to the widget: rings, the arc up to [value], ticks, numbers, the needle
+/// at [needle] (animated) and the hub.
 class _DialPainter extends CustomPainter {
   _DialPainter({required this.value, required this.needle});
   final double value;
   final double needle;
+
+  static final _needleGlow = parseSvgPath(
+    'M170 164 L284 168.5 L284 171.5 L170 176 Z',
+  );
+  static final _needle = parseSvgPath('M170 166 L284 169 L284 171 L170 174 Z');
+  static final _needleTail = parseSvgPath(
+    'M170 167 L146 169 L146 171 L170 173 Z',
+  );
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -478,23 +460,17 @@ class _DialPainter extends CustomPainter {
     canvas.save();
     canvas.scale(k);
     const c = Offset(_cx, _cy);
-    canvas.drawCircle(c, 152, Paint()..color = const Color(0xD9060C0A));
+    Paint stroke(Color color, double width) => Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = width;
     canvas.drawCircle(
       c,
       152,
-      Paint()
-        ..color = C.titanium
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3,
-    );
-    canvas.drawCircle(
-      c,
-      146,
-      Paint()
-        ..color = const Color(0xFF2C3331)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1,
-    );
+      Paint()..color = const Color(0xD90A0E1C),
+    ); // rgba(10, 14, 28, 0.85)
+    canvas.drawCircle(c, 152, stroke(_line, 3));
+    canvas.drawCircle(c, 146, stroke(const Color(0xFF2A3142), 1));
     void arc(double from, double to, Color color, double width) {
       if (to - from < 0.5) to = from + 0.5;
       final start = _angle(from) * math.pi / 180;
@@ -504,25 +480,24 @@ class _DialPainter extends CustomPainter {
         start,
         sweep,
         false,
-        Paint()
-          ..color = color
-          ..style = PaintingStyle.stroke
-          ..strokeWidth = width
-          ..strokeCap = StrokeCap.round,
+        stroke(color, width)..strokeCap = StrokeCap.round,
       );
     }
 
-    arc(0, 100, const Color(0xFF17211E), 12);
-    arc(0, math.max(value, 0.5), C.mint.withValues(alpha: 0.22), 22);
-    arc(0, math.max(value, 0.5), C.mint, 12);
+    arc(0, 100, const Color(0xFF1B2131), 12);
+    arc(
+      0,
+      math.max(value, 0.5),
+      const Color(0x596E8EF5),
+      20,
+    ); // rgba(110, 142, 245, 0.35)
+    arc(0, math.max(value, 0.5), _accent, 12);
     for (var i = 0; i <= 100; i += 5) {
       final major = i % 10 == 0;
       canvas.drawLine(
         _point(_angle(i.toDouble()), major ? 104 : 110),
         _point(_angle(i.toDouble()), 116),
-        Paint()
-          ..color = i <= value ? C.mintLight : C.titanium
-          ..strokeWidth = major ? 3 : 1.5
+        stroke(i <= value ? _accentLight : _line, major ? 3 : 1.5)
           ..strokeCap = StrokeCap.round,
       );
     }
@@ -534,57 +509,29 @@ class _DialPainter extends CustomPainter {
           style: inter(
             13,
             FontWeight.w700,
-            i <= value ? C.text : const Color(0xFF6B7470),
+            i <= value ? _text : const Color(0xFF5F6A85),
           ),
         ),
         textDirection: TextDirection.ltr,
       )..layout();
       tp.paint(canvas, Offset(p.dx - tp.width / 2, p.dy - tp.height / 2));
     }
-    // needle
+    // the needle, drawn pointing right and turned around the hub
     canvas.save();
     canvas.translate(_cx, _cy);
     canvas.rotate(_angle(needle) * math.pi / 180);
     canvas.translate(-_cx, -_cy);
     canvas.drawPath(
-      Path()
-        ..moveTo(170, 163)
-        ..lineTo(286, 168.5)
-        ..lineTo(286, 171.5)
-        ..lineTo(170, 177)
-        ..close(),
-      Paint()..color = C.mint.withValues(alpha: 0.35),
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(170, 166)
-        ..lineTo(284, 169)
-        ..lineTo(284, 171)
-        ..lineTo(170, 174)
-        ..close(),
-      Paint()..color = C.text,
-    );
-    canvas.drawPath(
-      Path()
-        ..moveTo(170, 167)
-        ..lineTo(146, 169)
-        ..lineTo(146, 171)
-        ..lineTo(170, 173)
-        ..close(),
-      Paint()..color = const Color(0xFF59625F),
-    );
+      _needleGlow,
+      Paint()..color = const Color(0x736E8EF5),
+    ); // rgba(110, 142, 245, 0.45)
+    canvas.drawPath(_needle, Paint()..color = _text);
+    canvas.drawPath(_needleTail, Paint()..color = const Color(0xFF4A5470));
     canvas.restore();
-    canvas.drawCircle(c, 16, Paint()..color = const Color(0xFF1A2421));
-    canvas.drawCircle(
-      c,
-      16,
-      Paint()
-        ..color = const Color(0xFF59625F)
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 2,
-    );
-    canvas.drawCircle(c, 9, Paint()..color = C.mint.withValues(alpha: 0.25));
-    canvas.drawCircle(c, 5, Paint()..color = C.mint);
+    canvas.drawCircle(c, 16, Paint()..color = const Color(0xFF1E2433));
+    canvas.drawCircle(c, 16, stroke(const Color(0xFF4A5470), 2));
+    canvas.drawCircle(c, 8, Paint()..color = const Color(0x596E8EF5));
+    canvas.drawCircle(c, 5, Paint()..color = _accent);
     canvas.restore();
   }
 

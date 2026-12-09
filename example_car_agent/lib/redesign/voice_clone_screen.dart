@@ -151,7 +151,7 @@ class VoiceCloneScreen extends StatelessWidget {
                   contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
                   enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: C.tileBorder)),
                   focusedBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: C.mint, width: 2)),
-                  disabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: Color(0xFF2C3432))),
+                  disabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(12), borderSide: const BorderSide(color: C.l1)),
                 ),
               ),
               if (replaces != null) ...[
@@ -176,7 +176,7 @@ class VoiceCloneScreen extends StatelessWidget {
                           decoration: BoxDecoration(
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(color: useMicrophone == mic ? C.mint : C.controlBorder, width: useMicrophone == mic ? 2 : 1),
-                            color: useMicrophone == mic ? const Color(0xFF1C4636) : C.carbon,
+                            color: useMicrophone == mic ? C.selectedBg : C.carbon,
                           ),
                           child: Text(mic ? 'Microphone' : 'Upload a file',
                               maxLines: 1, style: inter(14, useMicrophone == mic ? FontWeight.w700 : FontWeight.w600, useMicrophone == mic ? C.text : C.tag)),
@@ -213,7 +213,7 @@ class VoiceCloneScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(5),
                       child: Container(
                         height: 10,
-                        color: const Color(0xFF1A2421),
+                        color: C.s2,
                         alignment: Alignment.centerLeft,
                         child: FractionallySizedBox(
                           widthFactor: recordPeak.clamp(0.0, 1.0),
@@ -303,7 +303,7 @@ class VoiceCloneScreen extends StatelessWidget {
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(color: C.mint, width: 1.5),
-                    color: const Color(0x1F10B981),
+                    color: primaryTint(0.12),
                   ),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     Text('Voice "$resultVoice" is ready', style: inter(16, FontWeight.w700, Colors.white)),

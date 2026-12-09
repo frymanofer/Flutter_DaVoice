@@ -51,7 +51,7 @@ Optional: your own keys (Gemini for general questions, web search) go in `config
 
 | Folder | What |
 |---|---|
-| `lib/redesign/` | the screens ("VW Emerald" design): theme, header and panel, language, install, voice, speaker isolation, wake word, agent loading, car agent, the car drawing |
+| `lib/redesign/` | the screens (the "Purple Blue" design of the React Native car agent): theme, header and panel, language, install, voice, speaker isolation, wake word, agent loading, car agent, the 3D car (car3d_view.dart, a web view of assets/car3d/car3d_viewer_blue.html) and the 2D car drawing (shown where no web view exists, as in tests) |
 | `lib/car/` | the simulated car, its tools, undo, and the speech composer (several actions said as one sentence) |
 | `lib/local_llm/` | the on-device model: download, load, warm-up, Local confidence |
 | `lib/agent/` | the agent pack and the remote assistant |

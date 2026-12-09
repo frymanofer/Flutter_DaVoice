@@ -13,7 +13,7 @@ const _panelTheme = ConversationPanelTheme(
   text: C.text,
   text2: C.text2,
   accent: C.mint,
-  selectedBg: Color(0xFF1C4636),
+  selectedBg: C.selectedBg,
   control: C.carbon,
   controlBorder: C.controlBorder,
   fontFamily: kFont,
@@ -84,7 +84,7 @@ class _SettingsSheetState extends State<_SettingsSheet> {
   Widget build(BuildContext context) {
     final title = inter(11, FontWeight.w700, C.mint, letterSpacing: 2);
     return Dialog(
-      backgroundColor: const Color(0xFF0E1513),
+      backgroundColor: C.panel,
       insetPadding: const EdgeInsets.fromLTRB(14, 64, 14, 24),
       alignment: Alignment.topCenter,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: C.tileBorder)),

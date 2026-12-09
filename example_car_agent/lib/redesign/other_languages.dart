@@ -73,7 +73,7 @@ class _OtherLanguagesSheetState extends State<_OtherLanguagesSheet> {
   @override
   Widget build(BuildContext context) {
     return Dialog(
-      backgroundColor: const Color(0xFF0E1513),
+      backgroundColor: const Color(0xFF161B2A), // React Native: the Purple Blue CONTACT_PALETTE
       insetPadding: const EdgeInsets.all(24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18), side: const BorderSide(color: C.tileBorder)),
       child: ConstrainedBox(
@@ -96,7 +96,7 @@ class _OtherLanguagesSheetState extends State<_OtherLanguagesSheet> {
                 child: FilledButton.icon(
                   key: const ValueKey('otherLanguages:email'),
                   style: FilledButton.styleFrom(
-                      backgroundColor: C.emerald, shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
+                      backgroundColor: const Color(0xFF3E5BC2), shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
                   onPressed: () => unawaited(_sendEmail()),
                   icon: const Icon(Icons.mail_outline_rounded, color: Colors.white, size: 18),
                   label: Text('Send email', style: inter(16, FontWeight.w700, Colors.white)),
@@ -108,7 +108,7 @@ class _OtherLanguagesSheetState extends State<_OtherLanguagesSheet> {
                 child: OutlinedButton(
                   key: const ValueKey('otherLanguages:copy'),
                   style: OutlinedButton.styleFrom(
-                      side: const BorderSide(color: C.emerald, width: 1.5),
+                      side: const BorderSide(color: Color(0xFF3E5BC2), width: 1.5),
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13))),
                   onPressed: () => unawaited(_copyAddress()),
                   child: Text('Copy address', style: inter(16, FontWeight.w700, C.mintLight)),

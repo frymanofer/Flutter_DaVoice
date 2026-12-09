@@ -99,3 +99,16 @@ Used within the Nominatim usage policy (https://operations.osmfoundation.org/pol
 ### geolocator
 
 https://pub.dev/packages/geolocator (https://github.com/Baseflow/flutter-geolocator), MIT License. Used for the phone's approximate location.
+
+## The 3D car in the car agent example (`example_car_agent/lib/redesign/car3d_view.dart`)
+
+### three.js
+
+https://threejs.org (https://github.com/mrdoob/three.js), MIT License, Copyright 2010-2024 Three.js Authors. Built into
+`example_car_agent/assets/car3d/car3d_viewer_blue.html`, which draws the car (the car itself is DaVoice's own drawing code, no
+third-party model).
+
+### webview_flutter
+
+https://pub.dev/packages/webview_flutter (https://github.com/flutter/packages), BSD 3-Clause License, Copyright 2013 The Flutter
+Authors. Shows the 3D car page.

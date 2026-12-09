@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 
 import 'theme.dart';
 
-const kEmblem = 'assets/images/redesign/DaVoice_emblem.png';
+const kEmblem = 'assets/images/redesign/DaVoice_emblem_blue.png'; // the Purple Blue emblem (React Native: EMBLEM_BLUE)
 
 /// Carbon weave: 45° stripes (3 px / 4 px).
 class CarbonFill extends StatelessWidget {
@@ -54,7 +54,7 @@ class _Rivet extends StatelessWidget {
     height: 10,
     decoration: BoxDecoration(
       shape: BoxShape.circle,
-      border: Border.all(color: const Color(0xFF2C3331)),
+      border: Border.all(color: C.l2),
       gradient: const RadialGradient(
         center: Alignment(-0.3, -0.3),
         colors: [Color(0xFFC9D0CE), Color(0xFF4B5552)],
@@ -105,7 +105,7 @@ class EmblemHeader extends StatelessWidget {
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Color(0x4D10B981),
+                    color: Color(0x4D344FAA),
                     offset: Offset(0, -10),
                     blurRadius: 22,
                   ),
@@ -293,9 +293,9 @@ class PanelScreen extends StatelessWidget {
                   gradient: kPanelGradient,
                   borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
                   border: Border(
-                    top: BorderSide(color: Color(0xFF2C3432), width: 1.5),
-                    left: BorderSide(color: Color(0xFF2C3432), width: 1.5),
-                    right: BorderSide(color: Color(0xFF2C3432), width: 1.5),
+                    top: BorderSide(color: C.l1, width: 1.5),
+                    left: BorderSide(color: C.l1, width: 1.5),
+                    right: BorderSide(color: C.l1, width: 1.5),
                   ),
                 ),
                 child: Stack(
@@ -408,9 +408,9 @@ class PrimaryButton extends StatelessWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(14),
             gradient: disabled ? null : kPrimaryGradient,
-            color: disabled ? const Color(0xFF1A2421) : null,
+            color: disabled ? C.s2 : null,
             border: Border.all(
-              color: disabled ? const Color(0xFF2C3432) : C.mintLight,
+              color: disabled ? C.l1 : C.mintLight,
             ),
             boxShadow: disabled ? null : kPrimaryGlow,
           ),

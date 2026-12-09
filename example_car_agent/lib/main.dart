@@ -12,6 +12,7 @@ import 'car/car_tools.dart';
 import 'car/follow_up.dart';
 import 'car/speech_composer.dart';
 import 'car/weather.dart';
+import 'conversation/carry_over.dart';
 import 'conversation/conversation_controller.dart';
 import 'conversation/conversation_settings.dart';
 import 'conversation/conversation_store.dart';
@@ -108,6 +109,10 @@ const _wakewordMsBetweenCallbacks = 1000;
 const _geminiModel = 'gemini-3.1-flash-lite-preview';
 const _geminiSystemPrompt =
     'You are a helpful voice assistant inside a Flutter demo app. Reply conversationally, keep answers concise for spoken playback, and avoid markdown. For time-sensitive facts like current leaders, dates, news, prices, or recent events, answer cautiously and say when you may be unsure rather than asserting a stale fact.';
+/// Why the app asks for notifications (shown before Android's prompt). Same text as the React Native car agent
+/// (src/wakeword/index.ts, NOTIFICATION_PERMISSION_REASON).
+const notificationPermissionReason =
+    'While the app listens for “Hey DaVoice” in the background, Android shows a notification that the microphone is on. Allow notifications so you can see it.';
 const _rnBackground = Color(0xff667eea);
 const _rnCard = Color(0xeb070c1a);
 const _rnGreen = Color(0xff34c759);
@@ -578,7 +583,8 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> with WidgetsBin
           return;
         }
         if (!_speechResultsAllowed) return;
-        final current = event.value.isEmpty ? '' : event.value.first.trim();
+        // without the already-sent request the recognizer may still carry at its front (conversation/carry_over.dart)
+        final current = event.value.isEmpty ? '' : withoutCarriedOver(event.value.first, log: _log).trim();
         if (current.isEmpty) return;
 
         if (_isFullAIChatMode) {
@@ -632,7 +638,7 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> with WidgetsBin
       _speech.onSpeechResults.listen((event) {
         noteSpeechResult(event.speakerIds, event.speakerId);
         if (!_speechResultsAllowed) return;
-        final transcript = event.value.isEmpty ? '' : event.value.first.trim();
+        final transcript = event.value.isEmpty ? '' : withoutCarriedOver(event.value.first, log: _log).trim();
         if (transcript.isEmpty) return;
 
         if (_isFullAIChatMode) {
@@ -2292,8 +2298,10 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> with WidgetsBin
 
   /// The wake-word mode: a transcript that starts with the wake phrase (pre-fetched audio) goes on without it.
   /// Only the wake phrase so far: '' (nothing is sent; the next words complete the request).
+  /// Also without a wake-word event: an answer in the follow-up window can start with the wake phrase too (2026-12-09 phone:
+  /// "Hey Dawn, Voice heat the driver's seat to low?" after "Could you say it again?" went to the model whole).
   String _dropWakePhrase(String text) {
-    if (!_wakePrefixPending || !_conversationSettings.wakeWord) return text;
+    if (!_conversationSettings.wakeWord) return text;
     final stripped = dropWakePhrase(text, _lastWakeWord);
     if (stripped.isNotEmpty) _wakePrefixPending = false;
     if (stripped != text.trim()) _log('[Conversation] "$text" -> "$stripped" (the wake phrase)');
@@ -2339,6 +2347,7 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> with WidgetsBin
     _speechSilenceTimer = Timer(_silenceAfter(forText ?? _lastTranscript), () {
       final text = _lastTranscript.trim();
       if (text.isEmpty || _isAIChatLoading || !_isFullAIChatMode) return;
+      noteSentSpeech(text);
       unawaited(_answerLikeVoiceAssistant(text));
     });
   }
@@ -2478,9 +2487,22 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> with WidgetsBin
   /// Background listening (as the React Native car agent 1.0.3, Android): the wake word library starts its microphone foreground
   /// service with the first detector, so "Hey DaVoice" works after Home and with the screen off; Android 13+ hides the service's
   /// notification without this permission (the service still runs). Never required.
+  /// Android 13+: the microphone service's notification (background listening) needs this permission. Asked once, after a sentence
+  /// that says why (2026-12-09 user: the bare system prompt was unclear; as the React Native car agent's src/wakeword/index.ts).
   Future<void> _ensureNotificationPermission() async {
     if (!Platform.isAndroid) return;
     try {
+      if (await Permission.notification.isGranted) return;
+      if (mounted) {
+        await showDialog<void>(
+          context: context,
+          builder: (dialogContext) => AlertDialog(
+            title: const Text('Notifications'),
+            content: const Text(notificationPermissionReason),
+            actions: [TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Continue'))],
+          ),
+        );
+      }
       final status = await Permission.notification.request();
       _log('Notification permission (background listening) $status');
     } catch (error) {

@@ -159,12 +159,12 @@ class ConfidenceControls extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const label = TextStyle(color: Color(0xFFF9FAFB), fontSize: 14, fontWeight: FontWeight.w700);
-    const muted = TextStyle(color: Color(0xFFAAB2BA), fontSize: 12);
+    const muted = TextStyle(color: Color(0xFFA3ADC6), fontSize: 12);
     final off = !value.enabled;
     return Container(
       margin: const EdgeInsets.only(top: 6),
       padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(color: const Color(0xFF0D1411), borderRadius: BorderRadius.circular(12)),
+      decoration: BoxDecoration(color: const Color(0xFF121622), borderRadius: BorderRadius.circular(12)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

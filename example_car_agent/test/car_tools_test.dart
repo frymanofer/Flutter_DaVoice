@@ -210,4 +210,35 @@ void main() {
     expect(say('set_airflow', {'mode': 'face_and_feet'}), 'O ar agora vai para o rosto e os pés.');
     expect(say('set_airflow', {'mode': 'windshield'}), 'O ar agora vai para o para-brisa.');
   });
+
+  // as the RN example's __tests__/carTools.test.ts (2026-12-09 phone)
+  group('a seat heats or cools, not both', () {
+    test('the heater turns the ventilation off, and the other way round; off leaves the other alone', () {
+      runCarTool('set_seat_climate', {'seat': 'driver', 'feature': 'ventilation', 'level': 'high'});
+      runCarTool('set_seat_climate', {'seat': 'driver', 'feature': 'heater', 'level': 'low'});
+      expect(car.state.seatHeater['driver'], 'low');
+      expect(car.state.seatVentilation['driver'], 'off');
+      runCarTool('set_seat_climate', {'seat': 'driver', 'feature': 'ventilation', 'level': 'medium'});
+      expect(car.state.seatHeater['driver'], 'off');
+      expect(car.state.seatVentilation['driver'], 'medium');
+      runCarTool('set_seat_climate', {'seat': 'passenger', 'feature': 'heater', 'level': 'high'});
+      runCarTool('set_seat_climate', {'seat': 'driver', 'feature': 'heater', 'level': 'off'});
+      expect(car.state.seatVentilation['driver'], 'medium');
+      expect(car.state.seatHeater['passenger'], 'high');
+    });
+  });
+
+  group('volume up / down follows the driver\'s words ("The volume is too high..." -> up)', () {
+    tearDown(() => noteCarUserText(''));
+    test('a reversed direction is corrected; a matching one or no clear words keep the model\'s', () {
+      noteCarUserText('The volume is too high...');
+      expect(say('set_volume', {'action': 'up'}), 'I turned the volume down to 9.');
+      noteCarUserText("I can't hear it");
+      expect(say('set_volume', {'action': 'down'}), 'I turned the volume up to 12.');
+      noteCarUserText('Change the volume');
+      expect(say('set_volume', {'action': 'up'}), 'I turned the volume up to 15.');
+      noteCarUserText('O volume está muito alto');
+      expect(say('set_volume', {'action': 'up', 'change': 5}), 'I turned the volume down to 10.');
+    });
+  });
 }
