@@ -24,6 +24,7 @@ import 'speaker_verification/current_speaker.dart';
 import 'flow/narration.dart';
 import 'flow/transcript.dart';
 import 'local_llm/confidence.dart';
+import 'redesign/notification_explainer.dart';
 import 'redesign/agent_loading_screen.dart';
 import 'redesign/car_agent_screen.dart';
 import 'redesign/install_speedometer_screen.dart';
@@ -109,10 +110,6 @@ const _wakewordMsBetweenCallbacks = 1000;
 const _geminiModel = 'gemini-3.1-flash-lite-preview';
 const _geminiSystemPrompt =
     'You are a helpful voice assistant inside a Flutter demo app. Reply conversationally, keep answers concise for spoken playback, and avoid markdown. For time-sensitive facts like current leaders, dates, news, prices, or recent events, answer cautiously and say when you may be unsure rather than asserting a stale fact.';
-/// Why the app asks for notifications (shown before Android's prompt). Same text as the React Native car agent
-/// (src/wakeword/index.ts, NOTIFICATION_PERMISSION_REASON).
-const notificationPermissionReason =
-    'While the app listens for “Hey DaVoice” in the background, Android shows a notification that the microphone is on. Allow notifications so you can see it.';
 const _rnBackground = Color(0xff667eea);
 const _rnCard = Color(0xeb070c1a);
 const _rnGreen = Color(0xff34c759);
@@ -2493,16 +2490,7 @@ class _DavoiceExampleHomeState extends State<DavoiceExampleHome> with WidgetsBin
     if (!Platform.isAndroid) return;
     try {
       if (await Permission.notification.isGranted) return;
-      if (mounted) {
-        await showDialog<void>(
-          context: context,
-          builder: (dialogContext) => AlertDialog(
-            title: const Text('Notifications'),
-            content: const Text(notificationPermissionReason),
-            actions: [TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Continue'))],
-          ),
-        );
-      }
+      if (mounted) await showNotificationExplainer(context);
       final status = await Permission.notification.request();
       _log('Notification permission (background listening) $status');
     } catch (error) {
